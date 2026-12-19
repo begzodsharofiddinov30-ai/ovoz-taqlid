@@ -303,7 +303,7 @@ socket.on('turn:level', ({ v }) => {
 });
 
 // O'yinchi yozuvi monitorda eshittiriladi, personaj og'zi ovozga mos harakatlanadi
-socket.on('turn:playback', async ({ playerId, pcm, sampleRate }) => {
+socket.on('turn:playback', async ({ playerId, pcm, sampleRate }, done) => {
   const a = actors.get(playerId);
   stage.screen.patch({ stage: 'playback', level: 0 });
   stage.shot('closeup', 1.4);
@@ -313,6 +313,7 @@ socket.on('turn:playback', async ({ playerId, pcm, sampleRate }) => {
   });
   if (a) a.char.setMouth(0);
   if (currentTurnId === playerId) stage.screen.patch({ stage: 'processing' });
+  if (typeof done === 'function') done(); // serverga: eshittirish tugadi — ball ko'rsatish mumkin
 });
 
 socket.on('turn:processing', () => {

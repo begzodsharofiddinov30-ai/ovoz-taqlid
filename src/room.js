@@ -410,10 +410,14 @@ class Room {
     const clip = G.playbackRecordings ? trimForPlayback(pcm, Number(sampleRate) || config.scoring.sampleRate) : null;
     if (clip) {
       this.turnStage = 'playback';
-      this.io.to(this.hostSocketId).emit('turn:playback', { playerId: p.id, pcm: clip.pcm, sampleRate: clip.sampleRate });
       this.emit('turn:playing', { playerId: p.id, seconds: clip.seconds });
       this.broadcastState();
-      playbackDone = new Promise((r) => setTimeout(r, (clip.seconds + 0.7) * 1000));
+      // monitor eshittirib bo'lgach javob beradi (tarmoq kechikishi hisobga olinadi);
+      // javob kelmasa — zaxira taymer
+      playbackDone = new Promise((resolve) => {
+        this.io.to(this.hostSocketId).timeout((clip.seconds + 4) * 1000)
+          .emit('turn:playback', { playerId: p.id, pcm: clip.pcm, sampleRate: clip.sampleRate }, () => resolve());
+      }).then(() => new Promise((r) => setTimeout(r, 400)));
     }
 
     let result;
