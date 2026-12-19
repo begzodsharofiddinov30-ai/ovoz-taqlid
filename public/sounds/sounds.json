@@ -1,50 +1,104 @@
 [
   {
-    "id": "ovoz_1",
+    "id": "ovoz_01",
     "title": "Ovoz 1",
-    "file": "ovoz_1.mp3",
-    "duration": 5.3
+    "file": "ovoz_01.mp3",
+    "duration": 2
   },
   {
-    "id": "ovoz_2",
-    "title": "Ovoz 2",
-    "file": "ovoz_2.mp3",
-    "duration": 7.9
+    "id": "ovoz_02",
+    "title": "Uwu",
+    "file": "ovoz_02.mp3",
+    "duration": 0.8
   },
   {
-    "id": "ovoz_3",
+    "id": "ovoz_03",
     "title": "Ovoz 3",
-    "file": "ovoz_3.mp3",
-    "duration": 2.6
+    "file": "ovoz_03.mp3",
+    "duration": 1.2
   },
   {
-    "id": "ovoz_4",
+    "id": "ovoz_04",
     "title": "Ovoz 4",
-    "file": "ovoz_4.mp3",
-    "duration": 2.6
+    "file": "ovoz_04.mp3",
+    "duration": 3.9
   },
   {
-    "id": "ovoz_5",
+    "id": "ovoz_05",
     "title": "Ovoz 5",
-    "file": "ovoz_5.mp3",
+    "file": "ovoz_05.mp3",
+    "duration": 0.7
+  },
+  {
+    "id": "ovoz_06",
+    "title": "Ovoz 6",
+    "file": "ovoz_06.mp3",
+    "duration": 5.4
+  },
+  {
+    "id": "ovoz_07",
+    "title": "Ovoz 7",
+    "file": "ovoz_07.mp3",
+    "duration": 3.2
+  },
+  {
+    "id": "ovoz_08",
+    "title": "Ovoz 8",
+    "file": "ovoz_08.mp3",
+    "duration": 2
+  },
+  {
+    "id": "ovoz_09",
+    "title": "Ovoz 9",
+    "file": "ovoz_09.mp3",
     "duration": 5.5
   },
   {
-    "id": "ovoz_6",
-    "title": "Ovoz 6",
-    "file": "ovoz_6.mp3",
-    "duration": 3.9
+    "id": "ovoz_10",
+    "title": "Ovoz 10",
+    "file": "ovoz_10.mp3",
+    "duration": 3.8
   },
   {
-    "id": "ovoz_7",
-    "title": "Ovoz 7",
-    "file": "ovoz_7.mp3",
-    "duration": 3.9
-  },
-  {
-    "id": "ovoz_8",
-    "title": "Ovoz 8",
-    "file": "ovoz_8.mp3",
+    "id": "ovoz_11",
+    "title": "Ovoz 11",
+    "file": "ovoz_11.mp3",
     "duration": 7.5
+  },
+  {
+    "id": "ovoz_12",
+    "title": "Ovoz 12",
+    "file": "ovoz_12.mp3",
+    "duration": 1.9
+  },
+  {
+    "id": "ovoz_13",
+    "title": "Suuu (Ronaldo)",
+    "file": "ovoz_13.mp3",
+    "duration": 1.6
+  },
+  {
+    "id": "ovoz_14",
+    "title": "Ovoz 14",
+    "file": "ovoz_14.mp3",
+    "duration": 1.6
+  },
+  {
+    "id": "ovoz_15",
+    "title": "Ovoz 15",
+    "file": "ovoz_15.mp3",
+    "duration": 0.7
+  },
+  {
+    "id": "ovoz_16",
+    "title": "Ovoz 16",
+    "file": "ovoz_16.mp3",
+    "duration": 5.1
+  },
+  {
+    "id": "ovoz_17",
+    "title": "Ovoz 17",
+    "file": "ovoz_17.mp3",
+    "duration": 3.9
   }
 ]

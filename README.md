@@ -32,8 +32,8 @@ ovoz-taqlid/
     ├── join.html             # Telefon sahifasi (/join/KOD)
     ├── css/host.css, css/phone.css
     ├── sounds/
-    │   ├── sounds.json       # OVOZLAR RO'YXATI (8 ta ovoz; bo'sh bo'lsa → test rejimi)
-    │   ├── ovoz_1.mp3 … ovoz_8.mp3
+    │   ├── sounds.json       # OVOZLAR RO'YXATI (17 ta ovoz; bo'sh bo'lsa → test rejimi)
+    │   ├── ovoz_01.mp3 … ovoz_17.mp3
     │   └── sounds.example.json
     └── js/
         ├── common/
@@ -137,7 +137,7 @@ Kodda hech qanday manzil qattiq yozilmagan: brauzer serverga `io()` bilan aynan 
 
 1. Monitor xona yaratadi (masalan **AB12**) va 3D ekranda QR kod + kodni ko'rsatadi.
 2. O'yinchilar QR orqali kiradi (ko'pi bilan 4 kishi, 5-chiga «Xona to'lgan» chiqadi). Personajlar sahnaga sakrab chiqadi.
-3. Kamida 2 kishi bo'lgach, **«Boshlash»** monitorda va birinchi kirgan o'yinchi (👑) telefonida faollashadi. Raundlar soni monitorda tanlanadi (standart 5; ko'pi bilan ovozlar soni — hozir 8).
+3. Kamida 2 kishi bo'lgach, **«Boshlash»** monitorda va birinchi kirgan o'yinchi (👑) telefonida faollashadi. Raundlar soni monitorda tanlanadi (standart 5; ko'pi bilan ovozlar soni — hozir 17).
 4. Har raund: asl ovoz 2 marta qo'yiladi → navbat tartibi tasodifiy → navbatdagi personaj mikrofonga chiqadi.
 5. Navbatdagi o'yinchi **«Yozish»** ni bosadi → 3-2-1 → yozuv (oldinroq «To'xtatish» mumkin). Yozish vaqti ovozga moslanadi: **asl ovoz uzunligi + 2 soniya**, kamida 4, ko'pi bilan 10 soniya. Qolgan vaqt telefonda ham, monitorda ham chiziq va soniya bilan ko'rsatiladi.
 6. O'yinchining yozuvi monitor karnayidan **qayta eshittiriladi** (personaj og'zi ovozga mos harakatlanadi). O'chirish: `config.js` → `game.playbackRecordings: false`.
@@ -165,7 +165,7 @@ Botlar o'z navbatida o'zi «yozadi»: monitorda mikrofonga chiqadi, og'zi ovozga
 
 ## 🔊 Ovoz qo'shish
 
-Hozir `public/sounds/` da **8 ta haqiqiy ovoz** bor (`ovoz_1.mp3` … `ovoz_8.mp3`), shuning uchun test rejimi o'chiq. Agar `sounds.json` bo'sh (`[]`) bo'lsa yoki undagi birorta fayl ham topilmasa, o'yin avtomatik **TEST REJIMIGA** o'tadi: 5 ta sun'iy ovoz, monitorda «TEST REJIMI» belgisi.
+Hozir `public/sounds/` da **17 ta haqiqiy ovoz** bor (`ovoz_01.mp3` … `ovoz_17.mp3`), shuning uchun test rejimi o'chiq. Agar `sounds.json` bo'sh (`[]`) bo'lsa yoki undagi birorta fayl ham topilmasa, o'yin avtomatik **TEST REJIMIGA** o'tadi: 5 ta sun'iy ovoz, monitorda «TEST REJIMI» belgisi.
 
 Haqiqiy ovoz qo'shish uchun **kodni o'zgartirish shart emas**:
 
@@ -190,7 +190,8 @@ Haqiqiy ovoz qo'shish uchun **kodni o'zgartirish shart emas**:
 - Formatlar: **.mp3, .wav, .ogg, .m4a**.
 - Ro'yxatda kamida bitta yaroqli ovoz bo'lsa, test ovozlari avtomatik ishlatilmaydi.
 - Har o'yinda ovozlar tasodifiy tanlanadi va bir o'yinda takrorlanmaydi. Ovozlar raundlar sonidan kam bo'lsa, raundlar soni ovozlar soniga tushiriladi.
-- Ro'yxat har o'yin boshida qayta o'qiladi — serverni qayta ishga tushirish shart emas.
+- Ro'yxat har o'yin boshida qayta o'qiladi — serverni qayta ishga tushirish shart emas. Server ishga tushganda `sounds.json` dagi fayllar tekshiriladi va topilmaganlari logga yoziladi.
+- Kesh: audio URL'iga fayl mazmunidan olingan versiya qo'shiladi (`ovoz_01.mp3?v=…`), `sounds.json` keshlanmaydi — fayl almashsa, brauzer eski ovozni ishlatmaydi.
 - Yaxshi baholanishi uchun parchalar **1–8 soniya** bo'lsin: yozish vaqti eng ko'pi 10 s (8 + 2). Uzunroq ovozdan ko'pi bilan 12 soniya ishlatiladi.
 - Baholashda uzunlik farqi asl ovozning **haqiqiy** uzunligi (boshi/oxiridagi jimliksiz) bilan solishtiriladi.
 - Ovozlarni tekshirish: `npm run analyze:sounds` — har bir ovozni baholash moduli bilan tahlil qiladi (uzunlik, yozish vaqti, ohang va balandlik konturlari, o'zaro o'xshashlik jadvali). MP3 dekodlash uchun macOS'da o'rnatilgan `afconvert` yoki `ffmpeg` kerak (faqat shu skript uchun).

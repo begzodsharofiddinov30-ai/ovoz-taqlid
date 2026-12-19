@@ -4,6 +4,7 @@
 //  Ro'yxatda yaroqli ovoz bo'lmasa — TEST REJIMI (sun'iy ovozlar).
 // =============================================================
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const config = require('../config');
 const { fileDuration } = require('./audioDuration');
@@ -31,15 +32,22 @@ async function loadTestSounds() {
   return testSoundsMeta;
 }
 
-// fayl uzunligi keshi (fayl o'zgarmaguncha qayta o'qilmaydi)
-const durationCache = new Map();
-function cachedFileDuration(full) {
+// fayl ma'lumotlari keshi (fayl o'zgarmaguncha qayta o'qilmaydi):
+// uzunlik va kesh uchun versiya (mazmun xeshi) — fayl almashsa URL ham o'zgaradi
+const fileInfoCache = new Map();
+function fileInfo(full) {
   let st;
-  try { st = fs.statSync(full); } catch { return null; }
+  try { st = fs.statSync(full); } catch { return { duration: null, version: '0' }; }
   const key = `${full}|${st.size}|${st.mtimeMs}`;
-  if (!durationCache.has(key)) durationCache.set(key, fileDuration(full));
-  return durationCache.get(key);
+  if (!fileInfoCache.has(key)) {
+    const version = crypto.createHash('md5').update(fs.readFileSync(full)).digest('hex').slice(0, 10);
+    fileInfoCache.set(key, { version, duration: undefined });
+  }
+  const info = fileInfoCache.get(key);
+  if (info.duration === undefined) info.duration = fileDuration(full);
+  return info;
 }
+const cachedFileDuration = (full) => fileInfo(full).duration;
 
 function readUserSounds() {
   let list;
@@ -89,7 +97,7 @@ function readUserSounds() {
       id,
       title: String(item.title || id),
       file,
-      url: '/sounds/' + encodeURIComponent(file),
+      url: '/sounds/' + encodeURIComponent(file) + '?v=' + fileInfo(path.join(SOUNDS_DIR, file)).version,
       start: s0,
       end: s1,
       duration: duration > 0 ? Math.round(duration * 100) / 100 : null, // null => host yuborgan asl ovozdan olinadi
@@ -108,10 +116,26 @@ async function getSoundPool() {
   return { mode: 'test', sounds: await loadTestSounds() };
 }
 
+/** Ishga tushishda: sounds.json'dagi fayllar borligini tekshirib, logga yozadi. */
+function checkSounds() {
+  let raw = [];
+  try { raw = JSON.parse(fs.readFileSync(LIST_FILE, 'utf8') || '[]'); } catch (err) {
+    console.warn("[sounds] sounds.json o'qilmadi:", err.message);
+  }
+  const ok = readUserSounds(); // yo'q/yaroqsiz fayllar uchun ogohlantirish shu yerda chiqadi
+  const total = Array.isArray(raw) ? raw.length : 0;
+  if (ok.length) {
+    console.log(`   Ovozlar:         ${ok.length}/${total} ta yaroqli` + (ok.length < total ? `  ⚠️  ${total - ok.length} tasi o'tkazib yuboriladi (yuqoridagi ogohlantirishlarga qarang)` : ''));
+  } else {
+    console.log("   Ovozlar:         yaroqli ovoz yo'q → TEST REJIMI (5 ta sun'iy ovoz)");
+  }
+  return { total, valid: ok.length };
+}
+
 /** Lobbida tanlash mumkin bo'lgan raundlar soni (ovozlar soni bilan cheklanadi). */
 function soundCount() {
   const n = readUserSounds().length;
   return n > 0 ? n : 5; // test rejimida 5 ta sun'iy ovoz
 }
 
-module.exports = { getSoundPool, soundCount, recordSecondsFor, SUPPORTED };
+module.exports = { getSoundPool, soundCount, recordSecondsFor, checkSounds, SUPPORTED };

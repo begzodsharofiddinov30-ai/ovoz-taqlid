@@ -31,7 +31,7 @@ export class HostAudio {
    * @returns {Promise<{buffer:AudioBuffer, peaks:Float32Array, pcm:ArrayBuffer, sampleRate:number, duration:number}>}
    */
   async load(sound) {
-    if (this.cache.has(sound.id)) return this.cache.get(sound.id);
+    if (this.cache.has(sound.url || sound.id)) return this.cache.get(sound.url || sound.id);
     await this.init();
     let buffer;
     let start = 0, end = null;
@@ -71,7 +71,7 @@ export class HostAudio {
       sampleRate: ANALYSIS_RATE,
       duration: clip.duration,
     };
-    this.cache.set(sound.id, item);
+    this.cache.set(sound.url || sound.id, item);
     return item;
   }
 

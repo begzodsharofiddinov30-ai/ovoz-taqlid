@@ -37,7 +37,11 @@ app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'th
 }));
 app.use('/sounds', express.static(path.join(PUBLIC, 'sounds'), {
   setHeaders: (res, file) => {
-    if (file.endsWith('sounds.json')) res.setHeader('Cache-Control', 'no-store');
+    if (file.endsWith('.json')) res.setHeader('Cache-Control', 'no-store');
+    // ?v=<xesh> bilan so'ralgan audio o'zgarmaydi (fayl almashsa xesh ham almashadi);
+    // versiyasiz so'rov esa har safar serverdan tekshiriladi — eski ovoz keshda qolmaydi
+    else if (res.req && res.req.query && res.req.query.v) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else res.setHeader('Cache-Control', 'no-cache');
   },
 }));
 app.use(express.static(PUBLIC, { index: false }));
@@ -308,5 +312,6 @@ server.listen(config.port, () => {
       console.log("   ⚠️  Telefonda mikrofon faqat HTTPS'da ishlaydi. Lokal sinash: USE_LOCAL_HTTPS=true npm start yoki ngrok (README).");
     }
   }
+  require('./src/sounds').checkSounds();
   console.log('');
 });

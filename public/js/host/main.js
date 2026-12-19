@@ -162,7 +162,7 @@ function fillRounds(limit) {
 
 async function checkSoundsMode() {
   try {
-    const list = await fetch('/sounds/sounds.json', { cache: 'no-store' }).then((r) => r.json());
+    const list = await fetch('/sounds/sounds.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
     $('lobbyMode').hidden = Array.isArray(list) && list.length > 0;
   } catch {
     $('lobbyMode').hidden = false;
