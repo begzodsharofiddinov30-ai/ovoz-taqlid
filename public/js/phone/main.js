@@ -259,8 +259,9 @@ function render() {
         <button class="rec-btn stop-btn" id="stopBtn">⏹<small>To'xtatish</small></button>`;
       $('stopBtn').addEventListener('click', () => stopRecording());
     } else if (local === 'uploading') {
-      box.innerHTML = `<div class="spinner" style="margin-top:40px"></div>
-        <h2>Baholanmoqda...</h2><p class="muted">Monitorga qarang!</p>`;
+      box.innerHTML = state.turnStage === 'playback'
+        ? `<div class="big-emoji">🔊</div><h2>Ovozingiz monitorda eshittirilmoqda!</h2><p class="muted">Keyin ball chiqadi</p>`
+        : `<div class="spinner" style="margin-top:40px"></div><h2>Baholanmoqda...</h2><p class="muted">Monitorga qarang!</p>`;
     }
     return;
   }
@@ -285,7 +286,7 @@ function render() {
       } else {
         const stageTxt = {
           waiting: 'tayyorlanmoqda...', countdown: '3-2-1...', recording: '🔴 yozmoqda...',
-          processing: '🤖 baholanmoqda...', scoring: '🤖 baholanmoqda...',
+          processing: '🤖 baholanmoqda...', scoring: '🤖 baholanmoqda...', playback: '— 🔊 ovozi monitorda eshittirilmoqda',
         }[state.turnStage] || '';
         box.innerHTML = `<div class="stage-title">${roundTxt}</div>
           <div class="big-emoji">⏳</div>

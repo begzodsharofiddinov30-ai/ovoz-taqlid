@@ -137,8 +137,9 @@ Kodda hech qanday manzil qattiq yozilmagan: brauzer serverga `io()` bilan aynan 
 3. Kamida 2 kishi bo'lgach, **«Boshlash»** monitorda va birinchi kirgan o'yinchi (👑) telefonida faollashadi. Raundlar soni monitorda tanlanadi (standart 5).
 4. Har raund: asl ovoz 2 marta qo'yiladi → navbat tartibi tasodifiy → navbatdagi personaj mikrofonga chiqadi.
 5. Navbatdagi o'yinchi **«Yozish»** ni bosadi → 3-2-1 → 5 soniya yozuv (oldinroq «To'xtatish» mumkin).
-6. Ball monitorda katta raqam bilan chiqadi: ≥70 — personaj sakraydi + konfetti, 40–69 — bosh irg'aydi, <40 — yiqiladi.
-7. Oxirida g'olib 1-o'rinli shohsupaga chiqadi; **«Qayta o'ynash»** tugmasi paydo bo'ladi.
+6. O'yinchining yozuvi monitor karnayidan **qayta eshittiriladi** (personaj og'zi ovozga mos harakatlanadi). O'chirish: `config.js` → `game.playbackRecordings: false`.
+7. Ball monitorda katta raqam bilan chiqadi: ≥70 — personaj sakraydi + konfetti, 40–69 — bosh irg'aydi, <40 — yiqiladi.
+8. Oxirida g'olib 1-o'rinli shohsupaga chiqadi; **«Qayta o'ynash»** tugmasi paydo bo'ladi.
 
 **Qoidalar:**
 - Navbatdagi o'yinchi 20 soniya ichida «Yozish» ni bosmasa — navbati o'tkazib yuboriladi va 0 ball oladi.

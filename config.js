@@ -47,6 +47,7 @@ module.exports = {
     turnTimeoutSeconds: 20,    // shu vaqt ichida "Yozish" bosilmasa — 0 ball
     uploadTimeoutSeconds: 20,  // yozuv serverga kelmasa — 0 ball
     resultShowSeconds: 5,      // ball ko'rsatiladigan vaqt
+    playbackRecordings: true,  // o'yinchi yozuvi baholashdan oldin monitorda qayta eshittiriladi
     roundResultsSeconds: 7,    // raund reytingi ko'rsatiladigan vaqt
     lobbyDisconnectGraceSeconds: 45, // kutish zalida uzilgan o'yinchi shuncha kutib turiladi
   },

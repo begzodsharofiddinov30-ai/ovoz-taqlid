@@ -302,6 +302,19 @@ socket.on('turn:level', ({ v }) => {
   stage.screen.data.level = v;
 });
 
+// O'yinchi yozuvi monitorda eshittiriladi, personaj og'zi ovozga mos harakatlanadi
+socket.on('turn:playback', async ({ playerId, pcm, sampleRate }) => {
+  const a = actors.get(playerId);
+  stage.screen.patch({ stage: 'playback', level: 0 });
+  stage.shot('closeup', 1.4);
+  await audio.playPcm(pcm, sampleRate, (v) => {
+    if (a && currentTurnId === playerId) a.char.setMouth(Math.min(1, v * 1.5));
+    stage.screen.data.level = v;
+  });
+  if (a) a.char.setMouth(0);
+  if (currentTurnId === playerId) stage.screen.patch({ stage: 'processing' });
+});
+
 socket.on('turn:processing', () => {
   const a = actors.get(currentTurnId);
   if (a) a.char.setMouth(0);

@@ -230,6 +230,14 @@ export class BigScreen {
       }
       const left = Math.max(0, (d.seconds || 5) - t);
       this.text(`${left.toFixed(1)} s`, W / 2, 770, 56, '#fff', 800);
+    } else if (d.stage === 'playback') {
+      this.text(`🔊 ${d.name || ''}ning ovozi`, W / 2, 500, 76, '#3dd6ff', 900);
+      const lv = d.level || 0;
+      const bars = 32;
+      for (let i = 0; i < bars; i++) {
+        const h = 20 + Math.abs(Math.sin(i * 0.7 + now / 120)) * 100 * lv;
+        this.roundRect(300 + i * 31.25, 650 - h / 2, 22, h, 6, i / bars < lv + 0.2 ? '#3dd6ff' : 'rgba(255,255,255,0.15)');
+      }
     } else if (d.stage === 'processing') {
       const dots = '.'.repeat(1 + (Math.floor(now / 300) % 3));
       this.text(`🤖 Baholanmoqda${dots}`, W / 2, 580, 90, '#3dd6ff', 900);

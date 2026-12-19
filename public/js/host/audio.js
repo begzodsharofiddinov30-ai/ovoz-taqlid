@@ -95,6 +95,44 @@ export class HostAudio {
     });
   }
 
+  /**
+   * O'yinchi yozuvini eshittirish (Int16 PCM). Ovoz balandligi normallashtiriladi,
+   * onLevel(0..1) — personaj og'zini harakatlantirish uchun.
+   */
+  playPcm(pcmBuffer, sampleRate, onLevel) {
+    return new Promise((resolve) => {
+      if (!this.ctx) return resolve();
+      const i16 = new Int16Array(pcmBuffer);
+      if (!i16.length) return resolve();
+      let peak = 0;
+      for (let i = 0; i < i16.length; i++) peak = Math.max(peak, Math.abs(i16[i]));
+      const g = peak > 0 ? Math.min(8, (0.9 * 32768) / peak) : 1; // past yozuvlar ham eshitilsin
+      const buf = this.ctx.createBuffer(1, i16.length, sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < i16.length; i++) ch[i] = (i16[i] / 32768) * g;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const an = this.ctx.createAnalyser();
+      an.fftSize = 512;
+      const data = new Float32Array(an.fftSize);
+      src.connect(an);
+      an.connect(this.master);
+      let raf;
+      const tick = () => {
+        an.getFloatTimeDomainData(data);
+        let s = 0;
+        for (let i = 0; i < data.length; i++) s += data[i] * data[i];
+        onLevel && onLevel(Math.min(1, Math.sqrt(s / data.length) * 4));
+        raf = requestAnimationFrame(tick);
+      };
+      src.onended = () => { cancelAnimationFrame(raf); onLevel && onLevel(0); resolve(); };
+      this.current = src;
+      src.start();
+      tick();
+    });
+  }
+
   stop() {
     try { this.current && this.current.stop(); } catch { /* allaqachon to'xtagan */ }
     this.current = null;

@@ -26,6 +26,30 @@ function deferred() {
   return { promise, resolve };
 }
 
+/**
+ * Eshittirish uchun yozuvning boshi/oxiridagi jimlikni kesish.
+ * Qaytaradi: { pcm: Int16 ArrayBuffer, sampleRate, seconds } yoki null (ovoz yo'q).
+ */
+function trimForPlayback(pcm, sampleRate) {
+  if (!pcm || !(pcm.byteLength > 1)) return null;
+  const x = scoring._internal.toFloat32(pcm);
+  const win = Math.floor(sampleRate * 0.02);
+  let max = 0;
+  for (let i = 0; i < x.length; i++) max = Math.max(max, Math.abs(x[i]));
+  if (max < 0.01) return null; // deyarli jimlik — eshittirishga arzimaydi
+  const thr = max * 0.1;
+  let a = 0, b = x.length - 1;
+  while (a < x.length && Math.abs(x[a]) < thr) a++;
+  while (b > a && Math.abs(x[b]) < thr) b--;
+  a = Math.max(0, a - win * 5);
+  b = Math.min(x.length - 1, b + win * 10);
+  const maxLen = Math.floor(sampleRate * (G.recordSeconds + 1));
+  const part = x.subarray(a, Math.min(b + 1, a + maxLen));
+  const out = new Int16Array(part.length);
+  for (let i = 0; i < part.length; i++) out[i] = Math.max(-1, Math.min(1, part[i])) * 32767;
+  return { pcm: out.buffer, sampleRate, seconds: part.length / sampleRate };
+}
+
 class Room {
   constructor(io, code, hostSocket) {
     this.io = io;
@@ -381,6 +405,17 @@ class Room {
     // yuklash taymerini uzaytiramiz: tahlil uchun vaqt
     this.after(25, () => this.finishTurn(p.id, { score: 0, skipped: true, reason: 'scoring-timeout' }));
 
+    // Yozuvni monitorda eshittirish (baholash bilan parallel). Ball eshittirish tugagach chiqadi.
+    let playbackDone = Promise.resolve();
+    const clip = G.playbackRecordings ? trimForPlayback(pcm, Number(sampleRate) || config.scoring.sampleRate) : null;
+    if (clip) {
+      this.turnStage = 'playback';
+      this.io.to(this.hostSocketId).emit('turn:playback', { playerId: p.id, pcm: clip.pcm, sampleRate: clip.sampleRate });
+      this.emit('turn:playing', { playerId: p.id, seconds: clip.seconds });
+      this.broadcastState();
+      playbackDone = new Promise((r) => setTimeout(r, (clip.seconds + 0.7) * 1000));
+    }
+
     let result;
     try {
       const ref = await Promise.race([
@@ -393,6 +428,7 @@ class Room {
       console.error(`[${this.code}] baholashda xato:`, err.message);
       result = { score: 0, details: {}, reason: 'error' };
     }
+    await playbackDone;
     // agar shu orada navbat o'tib ketgan bo'lsa — e'tiborsiz (finishTurn ham tekshiradi)
     if (this.currentId !== p.id) return { ok: false };
     this.finishTurn(p.id, result);
