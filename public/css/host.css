@@ -49,5 +49,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0618; col
 .start-card small { display: block; margin-top: 18px; opacity: .55; }
 @keyframes bob { 50% { transform: translateY(-12px) rotate(-6deg); } }
 .panel-row { flex-wrap: wrap; }
+.panel-row.bots { flex-wrap: nowrap; }
+.panel-row.bots .btn { flex: 1 1 auto; font-size: 15px; padding: 9px 12px; }
+.btn.ghost { background: rgba(255,255,255,.12); color: #fff; }
 .panel-row .btn { flex: 1 1 100%; white-space: nowrap; }
 .panel { width: min(320px, calc(100vw - 36px)); }

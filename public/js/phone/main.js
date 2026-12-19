@@ -368,7 +368,7 @@ function rankingHtml(showRound) {
     return `<li class="${p.id === me.playerId ? 'me' : ''}">
       <span>${['🥇', '🥈', '🥉', '4.'][i] || i + 1}</span>
       <span class="dot" style="background:${getCharacterMeta(p.character).color}"></span>
-      ${esc(p.name)}
+      ${p.bot ? '🤖 ' : ''}${esc(p.name)}
       <span class="sc">${showRound && rs !== undefined ? `+${rs} · ` : ''}${p.total}</span></li>`;
   }).join('');
   return `<ul class="plist">${rows}</ul>`;
@@ -380,15 +380,19 @@ function renderLobby() {
   $('lobbyPlayers').innerHTML = state.players.map((p) => `
     <li class="${p.id === meId ? 'me' : ''} ${p.connected ? '' : 'off'}">
       <span class="dot" style="background:${getCharacterMeta(p.character).color}"></span>
-      ${esc(p.name)} ${p.id === state.leaderId ? '👑' : ''}
+      ${p.bot ? '🤖 ' : ''}${esc(p.name)} ${p.id === state.leaderId ? '👑' : ''}
       <span class="sc">${p.connected ? getCharacterMeta(p.character).name : 'uzildi'}</span>
     </li>`).join('');
   const leader = state.leaderId === meId;
+  $('botRow').hidden = !leader;
+  $('addBotBtn').disabled = state.players.length >= state.maxPlayers;
+  $('removeBotBtn').disabled = !state.players.some((p) => p.bot);
   $('leaderStart').hidden = !leader;
   $('leaderStart').disabled = !state.canStart;
   $('lobbyWait').textContent = !state.canStart
     ? `Kamida ${state.minPlayers} o'yinchi kerak (${state.players.length}/${state.maxPlayers})`
     : leader ? 'Hamma tayyor bo\'lsa — boshlang!' : "Boshlovchi o'yinni boshlashini kuting...";
+  if (leader && state.players.length < state.minPlayers) $('lobbyWait').textContent += ' — yolg\'iz sinash uchun bot qo\'shing 🤖';
 }
 
 // ---------------- taymerlar (har 100 ms) ----------------
@@ -548,6 +552,15 @@ $('leaderStart').addEventListener('click', async () => {
   const r = await emitAck('player:start');
   if (!r.ok && r.message) toast(r.message);
   render();
+});
+
+$('addBotBtn').addEventListener('click', async () => {
+  const r = await emitAck('player:addBot');
+  if (!r.ok && r.message) toast(r.message);
+});
+$('removeBotBtn').addEventListener('click', async () => {
+  const r = await emitAck('player:removeBot');
+  if (!r.ok && r.message) toast(r.message);
 });
 
 $('leaveBtn').addEventListener('click', () => {

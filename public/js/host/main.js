@@ -47,6 +47,10 @@ function updatePanel() {
   $('startBtn').hidden = !lobby;
   $('restartBtn').hidden = !over;
   $('roundsWrap').hidden = !(lobby || over);
+  const botCount = state.players.filter((p) => p.bot).length;
+  $('botRow').hidden = !lobby;
+  $('addBotBtn').disabled = state.players.length >= state.maxPlayers;
+  $('removeBotBtn').disabled = botCount === 0;
   $('startBtn').disabled = !state.canStart;
   $('panelHint').textContent = lobby
     ? (state.canStart ? `${state.players.length} o'yinchi tayyor` : `Kamida ${state.minPlayers} o'yinchi kerak`)
@@ -410,6 +414,13 @@ $('restartBtn').addEventListener('click', () => {
   socket.emit('host:restart', (res) => {
     if (res && !res.ok && res.message) toast(res.message);
   });
+});
+
+$('addBotBtn').addEventListener('click', () => {
+  socket.emit('host:addBot', (res) => { if (res && !res.ok && res.message) toast(res.message); });
+});
+$('removeBotBtn').addEventListener('click', () => {
+  socket.emit('host:removeBot', (res) => { if (res && !res.ok && res.message) toast(res.message); });
 });
 
 $('rounds').addEventListener('change', (e) => socket.emit('host:rounds', Number(e.target.value)));

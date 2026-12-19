@@ -203,6 +203,8 @@ io.on('connection', (socket) => {
     if (!hostRoom) return ack({ ok: false });
     ack(await hostRoom.restart());
   }));
+  socket.on('host:addBot', safe((...args) => ackOf(args)(hostRoom ? hostRoom.addBot() : { ok: false })));
+  socket.on('host:removeBot', safe((...args) => ackOf(args)(hostRoom ? hostRoom.removeBot() : { ok: false })));
   socket.on('host:kick', safe((id) => hostRoom && hostRoom.phase === 'lobby' && hostRoom.removePlayer(id)));
   socket.on('host:reference', safe((data = {}) => {
     if (!hostRoom || !data.pcm) return;
@@ -252,6 +254,16 @@ io.on('connection', (socket) => {
     const p = me();
     if (!p) return ack({ ok: false });
     ack(await playerRoom.restart(p.id));
+  }));
+
+  // birinchi kirgan o'yinchi (👑) telefonidan ham bot qo'shishi mumkin
+  socket.on('player:addBot', safe((...args) => {
+    const p = me();
+    ackOf(args)(p && p.id === playerRoom.leaderId ? playerRoom.addBot() : { ok: false, message: "Faqat boshlovchi bot qo'sha oladi" });
+  }));
+  socket.on('player:removeBot', safe((...args) => {
+    const p = me();
+    ackOf(args)(p && p.id === playerRoom.leaderId ? playerRoom.removeBot() : { ok: false });
   }));
 
   socket.on('turn:begin', safe((...args) => {

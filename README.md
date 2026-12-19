@@ -20,6 +20,7 @@ ovoz-taqlid/
 ├── .env.example              # Muhit o'zgaruvchilari namunasi (lokal uchun)
 ├── src/
 │   ├── room.js               # Xona: o'yinchilar, navbat, raundlar, taymerlar
+│   ├── bots.js               # Botlar: avtomatik navbat va taqlid
 │   └── sounds.js             # sounds.json'ni o'qish, test rejimi
 ├── scripts/
 │   ├── make-cert.js          # Lokal HTTPS uchun self-signed sertifikat
@@ -143,6 +144,18 @@ Kodda hech qanday manzil qattiq yozilmagan: brauzer serverga `io()` bilan aynan 
 - Navbatdagi o'yinchi 20 soniya ichida «Yozish» ni bosmasa — navbati o'tkazib yuboriladi va 0 ball oladi.
 - O'yinchi uzilib qayta kirsa (sahifani yangilasa ham), o'z joyi va ballariga qaytadi (ID `localStorage`'da saqlanadi).
 - Monitor sahifasi yopilsa, xona o'chadi va telefonlarda «O'yin tugadi» chiqadi.
+
+---
+
+## 🤖 Botlar (yolg'iz sinash uchun)
+
+O'yinni bir o'zingiz sinab ko'rish uchun xonaga botlar qo'shish mumkin:
+
+1. Monitorda xonani oching, telefoningiz bilan QR orqali kiring — siz boshlovchi (👑) bo'lasiz.
+2. **«🤖 + Bot qo'shish»** tugmasini bosing — u **telefoningizda** (boshlovchida) ham, **monitor panelida** ham bor. «− Bot» oxirgi botni olib tashlaydi.
+3. Masalan, 2 ta bot qo'shsangiz — 3 kishilik o'yin bo'ladi. **«Boshlash»** ni bosing.
+
+Botlar o'z navbatida o'zi «yozadi»: monitorda mikrofonga chiqadi, og'zi ovozga mos harakatlanadi. Bot asl ovozni o'z mahorati darajasida buzib takrorlaydi va bu yozuv odamlarniki kabi `scoring.js` orqali baholanadi (odatda 35–65 ball atrofida, ba'zan adashib past ball oladi). Botlar boshlovchi bo'lmaydi, joy faqat kutish zalida qo'shiladi va xonadagi 4 o'rinni egallaydi.
 
 ---
 

@@ -146,7 +146,7 @@ export class BigScreen {
       const p = players[i];
       const col = p ? getCharacterMeta(p.character).color : 'rgba(255,255,255,0.08)';
       this.roundRect(x - 82, 610, 164, 110, 22, p ? col : 'rgba(255,255,255,0.08)');
-      this.text(p ? p.name : '?', x, 665, p ? 34 : 50, p ? '#1a0f3d' : 'rgba(255,255,255,0.3)', 900, 'center', 150);
+      this.text(p ? (p.bot ? '🤖 ' : '') + p.name : '?', x, 665, p ? 34 : 50, p ? '#1a0f3d' : 'rgba(255,255,255,0.3)', 900, 'center', 150);
       if (p && !p.connected) this.text('uzildi', x, 705, 22, '#1a0f3d', 700);
     }
     const hint = players.length < (d.min || 2)

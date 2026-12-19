@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const config = require('../config');
 const scoring = require('../scoring');
 const { getSoundPool } = require('./sounds');
+const bots = require('./bots');
 
 const G = config.game;
 const CHARACTER_IDS = ['cat', 'robot', 'frog', 'chick', 'ghost', 'bear'];
@@ -81,7 +82,7 @@ class Room {
   publicPlayer(p) {
     return {
       id: p.id, name: p.name, character: p.character,
-      total: p.total, last: p.last, connected: p.connected,
+      total: p.total, last: p.last, connected: p.connected, bot: !!p.bot,
     };
   }
 
@@ -175,11 +176,36 @@ class Room {
     if (idx < 0) return;
     const [p] = this.players.splice(idx, 1);
     if (p.removeTimer) clearTimeout(p.removeTimer);
-    if (this.leaderId === id) this.leaderId = this.players[0] ? this.players[0].id : null;
+    if (this.leaderId === id) {
+      const human = this.players.find((x) => !x.bot); // botlar boshlovchi bo'lmaydi
+      this.leaderId = human ? human.id : null;
+    }
     this.emitHost('player:left', { id });
     const s = this.io.sockets.sockets.get(p.socketId);
     if (s) { s.leave(this.channel); s.emit('kicked', { message: "Siz xonadan chiqdingiz" }); }
     this.broadcastState();
+  }
+
+  // ---------------- botlar ----------------
+  addBot() {
+    if (this.phase !== 'lobby') return { ok: false, message: "Botni faqat kutish zalida qo'shish mumkin" };
+    if (this.players.length >= G.maxPlayers) return { ok: false, message: "Xona to'lgan" };
+    const bot = bots.createBot(
+      this.players.map((p) => p.name.toLowerCase()), this.takenCharacters(), CHARACTER_IDS,
+    );
+    if (!bot) return { ok: false, message: "Bo'sh personaj qolmadi" };
+    this.players.push(bot);
+    this.emitHost('player:joined', { player: this.publicPlayer(bot), slot: this.players.length - 1 });
+    this.broadcastState();
+    return { ok: true };
+  }
+
+  removeBot() {
+    if (this.phase !== 'lobby' && this.phase !== 'gameOver') return { ok: false };
+    const bot = [...this.players].reverse().find((p) => p.bot);
+    if (!bot) return { ok: false, message: "Xonada bot yo'q" };
+    this.removePlayer(bot.id);
+    return { ok: true };
   }
 
   onPlayerDisconnect(socketId) {
@@ -265,6 +291,7 @@ class Room {
     if (!this.reference || this.reference.soundId !== soundId || this.reference.features) return;
     try {
       const features = await scoring.prepareReference(pcm, sampleRate);
+      this.reference.pcm = scoring._internal.toFloat32(pcm); // botlar taqlid qilishi uchun
       this.reference.features = features;
       this.reference.resolve(features);
       if (features.silent) console.warn(`[${this.code}] asl ovoz juda past yoki jim: ${soundId}`);
@@ -305,6 +332,7 @@ class Room {
     this.emit('turn:start', { playerId: id, name: p.name, deadline: this.deadline, timeout: G.turnTimeoutSeconds });
     this.broadcastState();
     this.after(G.turnTimeoutSeconds, () => this.finishTurn(id, { score: 0, skipped: true, reason: 'timeout' }));
+    if (p.bot) bots.playTurn(this, p);
   }
 
   // telefon "Yozish" tugmasini bosdi
