@@ -56,6 +56,7 @@ function updatePanel() {
     ? (state.canStart ? `${state.players.length} o'yinchi tayyor` : `Kamida ${state.minPlayers} o'yinchi kerak`)
     : "O'yin tugadi!";
   const sel = $('rounds');
+  if (state.roundLimit && sel.options.length !== state.roundLimit) fillRounds(state.roundLimit);
   if (document.activeElement !== sel && Number(sel.value) !== state.totalRounds && (lobby || over)) sel.value = String(state.totalRounds);
   $('modeBadge').hidden = !(state.mode === 'test' && !lobby);
 }
@@ -141,16 +142,22 @@ function applyRoom(res) {
   $('hudCode').textContent = res.code;
   $('hudUrl').textContent = res.joinUrl.replace(/^https?:\/\//, '');
   $('hud').hidden = false;
-  // raundlar tanlovi
+  // raundlar tanlovi (ovozlar sonidan ko'p bo'lmaydi)
+  fillRounds(res.roundLimit || res.game.maxRounds);
+  $('rounds').value = String(Math.min(res.game.defaultRounds, res.roundLimit || res.game.defaultRounds));
+}
+
+function fillRounds(limit) {
   const sel = $('rounds');
+  const keep = sel.value;
   sel.innerHTML = '';
-  for (let i = 1; i <= res.game.maxRounds; i++) {
+  for (let i = 1; i <= limit; i++) {
     const o = document.createElement('option');
     o.value = String(i);
     o.textContent = `${i} raund`;
     sel.appendChild(o);
   }
-  sel.value = String(res.game.defaultRounds);
+  if (keep && Number(keep) <= limit) sel.value = keep;
 }
 
 async function checkSoundsMode() {

@@ -38,7 +38,7 @@ function createBot(takenNames, takenCharacters, characterIds) {
  * @param {Float32Array} ref  16 kHz asl ovoz
  * @returns {ArrayBuffer} Int16 PCM
  */
-function imitate(ref, skill) {
+function imitate(ref, skill, maxSeconds = config.game.recordSeconds) {
   const miss = 1 - skill;
   // ba'zan bot butunlay adashadi (past mahoratda ehtimoli yuqori)
   const flop = Math.random() < miss * 0.35;
@@ -46,7 +46,7 @@ function imitate(ref, skill) {
   // ohang va tezlik birga o'zgaradi (qayta namunalash)
   const semis = rand(-1, 1) * (1 + miss * 5);
   const factor = Math.pow(2, semis / 12);
-  const len = Math.min(Math.floor(ref.length / factor), SR * config.game.recordSeconds);
+  const len = Math.min(Math.floor(ref.length / factor), SR * maxSeconds);
   const lead = Math.floor(SR * rand(0.2, 0.6));
   const out = new Float32Array(lead + len + Math.floor(SR * 0.3));
 
@@ -103,7 +103,7 @@ function playTurn(room, p) {
     // asl ovoz kerak (baholash ham, og'iz harakati ham shunga asoslanadi)
     await Promise.race([room.reference.promise, sleep(8)]);
     const ref = room.reference && room.reference.pcm;
-    const dur = Math.min(config.game.recordSeconds, ref ? ref.length / SR + 0.8 : 3);
+    const dur = Math.min(room.recordSeconds, ref ? ref.length / SR + 0.8 : 3);
 
     const t0 = Date.now();
     while ((Date.now() - t0) / 1000 < dur) {
@@ -114,7 +114,7 @@ function playTurn(room, p) {
     if (!still('recording')) return;
     room.recordingStopped(p.socketId);
 
-    const pcm = ref ? imitate(ref, p.skill) : new Int16Array(SR).buffer;
+    const pcm = ref ? imitate(ref, p.skill, room.recordSeconds) : new Int16Array(SR).buffer;
     await room.submitAudio(p.socketId, { pcm, sampleRate: SR });
   })().catch((err) => console.error(`[bot ${p.name}]`, err));
 }

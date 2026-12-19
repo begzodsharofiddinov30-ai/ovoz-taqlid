@@ -5,17 +5,40 @@
 // =============================================================
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
+const { fileDuration } = require('./audioDuration');
 
 const SOUNDS_DIR = path.join(__dirname, '..', 'public', 'sounds');
 const LIST_FILE = path.join(SOUNDS_DIR, 'sounds.json');
 const SUPPORTED = ['.mp3', '.wav', '.ogg', '.m4a'];
 
+/** Yozish vaqti: ovoz uzunligi + 2 s, 4..10 s oralig'ida (config.game). */
+function recordSecondsFor(duration) {
+  const G = config.game;
+  if (!(duration > 0)) return G.recordSeconds;
+  const v = Math.max(G.minRecordSeconds, Math.min(G.maxRecordSeconds, duration + G.recordPadSeconds));
+  return Math.round(v * 10) / 10;
+}
+
 let testSoundsMeta = null;
 async function loadTestSounds() {
   if (testSoundsMeta) return testSoundsMeta;
   const mod = await import(path.join(__dirname, '..', 'public', 'js', 'common', 'testSounds.js'));
-  testSoundsMeta = mod.TEST_SOUNDS.map((s) => ({ id: s.id, title: s.title, test: true }));
+  testSoundsMeta = mod.TEST_SOUNDS.map((s) => {
+    const duration = Math.max(...s.notes.map((n) => n.t1));
+    return { id: s.id, title: s.title, test: true, duration, recordSeconds: recordSecondsFor(duration) };
+  });
   return testSoundsMeta;
+}
+
+// fayl uzunligi keshi (fayl o'zgarmaguncha qayta o'qilmaydi)
+const durationCache = new Map();
+function cachedFileDuration(full) {
+  let st;
+  try { st = fs.statSync(full); } catch { return null; }
+  const key = `${full}|${st.size}|${st.mtimeMs}`;
+  if (!durationCache.has(key)) durationCache.set(key, fileDuration(full));
+  return durationCache.get(key);
 }
 
 function readUserSounds() {
@@ -48,13 +71,30 @@ function readUserSounds() {
     seen.add(id);
     const start = Number(item.start);
     const end = Number(item.end);
+    const s0 = Number.isFinite(start) && start > 0 ? start : 0;
+    const s1 = Number.isFinite(end) && end > s0 ? end : null;
+    // uzunlik: sounds.json'dagi "duration", bo'lmasa — fayldan aniqlanadi
+    let full = Number(item.duration);
+    let durationSource = 'json';
+    if (!(full > 0)) {
+      full = cachedFileDuration(path.join(SOUNDS_DIR, file));
+      durationSource = full ? 'file' : 'unknown';
+    }
+    // start/end berilgan bo'lsa — faqat kesilgan qism hisobga olinadi
+    let duration = null;
+    if (s1 != null) duration = s1 - s0;
+    else if (full > 0) duration = Math.max(0, full - s0);
+    if (duration != null) duration = Math.min(duration, config.scoring.maxReferenceSeconds);
     out.push({
       id,
       title: String(item.title || id),
       file,
       url: '/sounds/' + encodeURIComponent(file),
-      start: Number.isFinite(start) && start > 0 ? start : 0,
-      end: Number.isFinite(end) && end > 0 ? end : null,
+      start: s0,
+      end: s1,
+      duration: duration > 0 ? Math.round(duration * 100) / 100 : null, // null => host yuborgan asl ovozdan olinadi
+      durationSource,
+      recordSeconds: recordSecondsFor(duration),
       test: false,
     });
   }
@@ -68,4 +108,10 @@ async function getSoundPool() {
   return { mode: 'test', sounds: await loadTestSounds() };
 }
 
-module.exports = { getSoundPool, SUPPORTED };
+/** Lobbida tanlash mumkin bo'lgan raundlar soni (ovozlar soni bilan cheklanadi). */
+function soundCount() {
+  const n = readUserSounds().length;
+  return n > 0 ? n : 5; // test rejimida 5 ta sun'iy ovoz
+}
+
+module.exports = { getSoundPool, soundCount, recordSecondsFor, SUPPORTED };

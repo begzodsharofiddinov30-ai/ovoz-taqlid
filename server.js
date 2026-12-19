@@ -167,7 +167,7 @@ io.on('connection', (socket) => {
     const base = joinBase(data.origin || '');
     const joinUrl = `${base}/join/${code}`;
     const qr = await QRCode.toDataURL(joinUrl, { margin: 1, width: 512, errorCorrectionLevel: 'M' });
-    room.joinInfo = { code, joinUrl, qr, game: config.game };
+    room.joinInfo = { code, joinUrl, qr, game: config.game, roundLimit: room.roundLimit };
     console.log(`🎤 Yangi xona: ${code}  →  ${joinUrl}`);
     ack({ ok: true, ...room.joinInfo, hostToken: room.hostToken });
     room.broadcastState();

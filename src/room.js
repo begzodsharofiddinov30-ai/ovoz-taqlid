@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const config = require('../config');
 const scoring = require('../scoring');
-const { getSoundPool } = require('./sounds');
+const { getSoundPool, soundCount, recordSecondsFor } = require('./sounds');
 const bots = require('./bots');
 
 const G = config.game;
@@ -30,7 +30,7 @@ function deferred() {
  * Eshittirish uchun yozuvning boshi/oxiridagi jimlikni kesish.
  * Qaytaradi: { pcm: Int16 ArrayBuffer, sampleRate, seconds } yoki null (ovoz yo'q).
  */
-function trimForPlayback(pcm, sampleRate) {
+function trimForPlayback(pcm, sampleRate, maxSeconds) {
   if (!pcm || !(pcm.byteLength > 1)) return null;
   const x = scoring._internal.toFloat32(pcm);
   const win = Math.floor(sampleRate * 0.02);
@@ -43,7 +43,7 @@ function trimForPlayback(pcm, sampleRate) {
   while (b > a && Math.abs(x[b]) < thr) b--;
   a = Math.max(0, a - win * 5);
   b = Math.min(x.length - 1, b + win * 10);
-  const maxLen = Math.floor(sampleRate * (G.recordSeconds + 1));
+  const maxLen = Math.floor(sampleRate * (maxSeconds + 1));
   const part = x.subarray(a, Math.min(b + 1, a + maxLen));
   const out = new Int16Array(part.length);
   for (let i = 0; i < part.length; i++) out[i] = Math.max(-1, Math.min(1, part[i])) * 32767;
@@ -57,7 +57,9 @@ class Room {
     this.hostSocketId = hostSocket.id;
     this.players = []; // {id, socketId, name, character, total, last, connected, joinedAt}
     this.leaderId = null;
-    this.totalRounds = G.defaultRounds;
+    this.roundLimit = Math.min(G.maxRounds, soundCount()); // ovozlar sonidan ko'p raund bo'lmaydi
+    this.totalRounds = Math.min(G.defaultRounds, this.roundLimit);
+    this.recordSeconds = G.recordSeconds; // joriy raund ovoziga moslanadi
     this.mode = 'test';
     this.resetGame();
   }
@@ -119,7 +121,7 @@ class Room {
       round: this.round,
       totalRounds: this.totalRounds,
       mode: this.mode,
-      sound: this.sound ? { id: this.sound.id, title: this.sound.title } : null,
+      sound: this.sound ? { id: this.sound.id, title: this.sound.title, duration: this.sound.duration } : null,
       players: this.players.map((p) => this.publicPlayer(p)),
       leaderId: this.leaderId,
       currentId: this.currentId,
@@ -129,7 +131,8 @@ class Room {
       canStart: this.phase === 'lobby' && this.connectedPlayers().length >= G.minPlayers,
       minPlayers: G.minPlayers,
       maxPlayers: G.maxPlayers,
-      recordSeconds: G.recordSeconds,
+      roundLimit: this.roundLimit,
+      recordSeconds: this.recordSeconds,
       countdownSeconds: G.countdownSeconds,
       roundScores: this.roundScores,
       lastResult: this.lastResult,
@@ -254,7 +257,8 @@ class Room {
 
   setRounds(n) {
     if (this.phase !== 'lobby' && this.phase !== 'gameOver') return;
-    const v = Math.max(1, Math.min(G.maxRounds, Math.floor(Number(n) || G.defaultRounds)));
+    this.roundLimit = Math.min(G.maxRounds, soundCount());
+    const v = Math.max(1, Math.min(this.roundLimit, Math.floor(Number(n) || G.defaultRounds)));
     this.totalRounds = v;
     this.broadcastState();
   }
@@ -278,6 +282,7 @@ class Room {
     this.mode = pool.mode;
     this.sounds = shuffle(pool.sounds).slice(0, this.totalRounds); // bir o'yinda takrorlanmaydi
     this.totalRounds = this.sounds.length;
+    this.roundLimit = Math.min(G.maxRounds, pool.sounds.length);
     if (!this.totalRounds) return { ok: false, message: 'Ovozlar topilmadi' };
 
     this.emit('game:start', { totalRounds: this.totalRounds, mode: this.mode });
@@ -289,6 +294,7 @@ class Room {
   startRound(n) {
     this.round = n;
     this.sound = this.sounds[n - 1];
+    this.recordSeconds = this.sound.recordSeconds || G.recordSeconds;
     this.phase = 'listen';
     this.turnStage = null;
     this.currentId = null;
@@ -303,6 +309,7 @@ class Room {
       round: n,
       totalRounds: this.totalRounds,
       sound: this.sound,
+      recordSeconds: this.recordSeconds,
       listenTimes: G.listenTimes,
       turnOrder: this.turnOrder,
     });
@@ -317,6 +324,14 @@ class Room {
       const features = await scoring.prepareReference(pcm, sampleRate);
       this.reference.pcm = scoring._internal.toFloat32(pcm); // botlar taqlid qilishi uchun
       this.reference.features = features;
+      // sounds.json'da ham, fayldan ham uzunlik aniqlanmagan bo'lsa — haqiqiy asl ovozdan
+      if (this.sound && this.sound.id === soundId && !(this.sound.duration > 0)) {
+        const sec = this.reference.pcm.length / (Number(sampleRate) || config.scoring.sampleRate);
+        this.sound.duration = Math.round(sec * 100) / 100;
+        this.sound.recordSeconds = recordSecondsFor(sec);
+        this.recordSeconds = this.sound.recordSeconds;
+        this.broadcastState();
+      }
       this.reference.resolve(features);
       if (features.silent) console.warn(`[${this.code}] asl ovoz juda past yoki jim: ${soundId}`);
     } catch (err) {
@@ -368,7 +383,7 @@ class Room {
     this.emit('turn:countdown', { playerId: p.id, seconds: G.countdownSeconds });
     this.broadcastState();
     // sanoq + yozish + yuklash uchun zaxira taymer
-    this.after(G.countdownSeconds + G.recordSeconds + G.uploadTimeoutSeconds,
+    this.after(G.countdownSeconds + this.recordSeconds + G.uploadTimeoutSeconds,
       () => this.finishTurn(p.id, { score: 0, skipped: true, reason: 'upload-timeout' }));
     return true;
   }
@@ -377,7 +392,7 @@ class Room {
     const p = this.getBySocket(socketId);
     if (!p || p.id !== this.currentId || this.turnStage !== 'countdown') return;
     this.turnStage = 'recording';
-    this.emit('turn:recording', { playerId: p.id, seconds: G.recordSeconds });
+    this.emit('turn:recording', { playerId: p.id, seconds: this.recordSeconds });
     this.broadcastState();
   }
 
@@ -407,7 +422,7 @@ class Room {
 
     // Yozuvni monitorda eshittirish (baholash bilan parallel). Ball eshittirish tugagach chiqadi.
     let playbackDone = Promise.resolve();
-    const clip = G.playbackRecordings ? trimForPlayback(pcm, Number(sampleRate) || config.scoring.sampleRate) : null;
+    const clip = G.playbackRecordings ? trimForPlayback(pcm, Number(sampleRate) || config.scoring.sampleRate, this.recordSeconds) : null;
     if (clip) {
       this.turnStage = 'playback';
       this.emit('turn:playing', { playerId: p.id, seconds: clip.seconds });

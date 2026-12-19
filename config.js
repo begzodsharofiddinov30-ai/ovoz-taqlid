@@ -43,7 +43,12 @@ module.exports = {
     maxRounds: 10,
     listenTimes: 2,            // asl ovoz necha marta qo'yiladi
     countdownSeconds: 3,       // 3-2-1 sanog'i
-    recordSeconds: 5,          // yozish davomiyligi
+    // Yozish vaqti har ovozga moslanadi: uzunlik + recordPadSeconds,
+    // [minRecordSeconds, maxRecordSeconds] oralig'ida.
+    recordPadSeconds: 2,
+    minRecordSeconds: 4,
+    maxRecordSeconds: 10,
+    recordSeconds: 5,          // zaxira: ovoz uzunligi noma'lum bo'lsa
     turnTimeoutSeconds: 20,    // shu vaqt ichida "Yozish" bosilmasa — 0 ball
     uploadTimeoutSeconds: 20,  // yozuv serverga kelmasa — 0 ball
     resultShowSeconds: 5,      // ball ko'rsatiladigan vaqt

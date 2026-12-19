@@ -228,8 +228,13 @@ export class BigScreen {
         const on = i / bars < lv;
         this.roundRect(300 + i * 31.25, 600, 24, 80, 6, on ? (i > bars * 0.8 ? '#ff5470' : i > bars * 0.55 ? '#ffd23d' : '#3dff8b') : 'rgba(255,255,255,0.12)');
       }
-      const left = Math.max(0, (d.seconds || 5) - t);
-      this.text(`${left.toFixed(1)} s`, W / 2, 770, 56, '#fff', 800);
+      // qolgan vaqt: progress chizig'i + soniya
+      const total = d.seconds || 5;
+      const left = Math.max(0, total - t);
+      const frac = Math.max(0, Math.min(1, left / total));
+      this.roundRect(300, 715, 1000, 26, 13, 'rgba(255,255,255,0.15)');
+      this.roundRect(300, 715, Math.max(26, 1000 * frac), 26, 13, left <= 1.5 ? '#ff5470' : '#ffd23d');
+      this.text(`${left.toFixed(1)} s`, W / 2, 800, 56, left <= 1.5 ? '#ff5470' : '#fff', 800);
     } else if (d.stage === 'playback') {
       this.text(`🔊 ${d.name || ''}ning ovozi`, W / 2, 500, 76, '#3dd6ff', 900);
       const lv = d.level || 0;

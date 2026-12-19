@@ -1,1 +1,50 @@
-[]
+[
+  {
+    "id": "ovoz_1",
+    "title": "Ovoz 1",
+    "file": "ovoz_1.mp3",
+    "duration": 5.3
+  },
+  {
+    "id": "ovoz_2",
+    "title": "Ovoz 2",
+    "file": "ovoz_2.mp3",
+    "duration": 7.9
+  },
+  {
+    "id": "ovoz_3",
+    "title": "Ovoz 3",
+    "file": "ovoz_3.mp3",
+    "duration": 2.6
+  },
+  {
+    "id": "ovoz_4",
+    "title": "Ovoz 4",
+    "file": "ovoz_4.mp3",
+    "duration": 2.6
+  },
+  {
+    "id": "ovoz_5",
+    "title": "Ovoz 5",
+    "file": "ovoz_5.mp3",
+    "duration": 5.5
+  },
+  {
+    "id": "ovoz_6",
+    "title": "Ovoz 6",
+    "file": "ovoz_6.mp3",
+    "duration": 3.9
+  },
+  {
+    "id": "ovoz_7",
+    "title": "Ovoz 7",
+    "file": "ovoz_7.mp3",
+    "duration": 3.9
+  },
+  {
+    "id": "ovoz_8",
+    "title": "Ovoz 8",
+    "file": "ovoz_8.mp3",
+    "duration": 7.5
+  }
+]
