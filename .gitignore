@@ -1,0 +1,17 @@
+# bog'liqliklar
+node_modules/
+
+# maxfiy sozlamalar
+.env
+
+# lokal HTTPS sertifikatlari (har kompyuter o'zi yaratadi)
+certs/
+*.pem
+*.key
+*.crt
+
+# tizim fayllari
+.DS_Store
+*.log
+
+# DIQQAT: public/sounds/ va sounds.json git'ga KIRADI — ovoz qo'shib push qilsangiz, Render ham yangilanadi.

@@ -1,0 +1,5 @@
+[
+  { "id": "nani", "title": "Nani?!", "file": "nani.mp3", "start": 0, "end": 3 },
+  { "id": "wow", "title": "Wow!", "file": "wow.wav" },
+  { "id": "anime-scream", "title": "Anime qichqirig'i", "file": "anime.m4a", "start": 12.5, "end": 15 }
+]

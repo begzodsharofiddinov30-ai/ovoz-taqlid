@@ -1,0 +1,16 @@
+# Render.com Blueprint — repozitoriyni ulang, sozlamalar shu fayldan olinadi.
+# HTTPS'ni Render o'zi beradi: server oddiy HTTP'da ishlaydi (USE_LOCAL_HTTPS berilmaydi).
+# QR manzili avtomatik RENDER_EXTERNAL_URL dan olinadi.
+services:
+  - type: web
+    name: ovoz-taqlid
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"

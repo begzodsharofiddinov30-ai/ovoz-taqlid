@@ -1,0 +1,438 @@
+// =============================================================
+//  Room — bitta o'yin xonasi: o'yinchilar, raundlar, navbat va ballar.
+//  Server — yagona haqiqat manbai; host va telefonlar faqat ko'rsatadi.
+// =============================================================
+const crypto = require('crypto');
+const config = require('../config');
+const scoring = require('../scoring');
+const { getSoundPool } = require('./sounds');
+
+const G = config.game;
+const CHARACTER_IDS = ['cat', 'robot', 'frog', 'chick', 'ghost', 'bear'];
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+class Room {
+  constructor(io, code, hostSocket) {
+    this.io = io;
+    this.code = code;
+    this.hostSocketId = hostSocket.id;
+    this.players = []; // {id, socketId, name, character, total, last, connected, joinedAt}
+    this.leaderId = null;
+    this.totalRounds = G.defaultRounds;
+    this.mode = 'test';
+    this.resetGame();
+  }
+
+  get channel() { return 'room:' + this.code; }
+
+  resetGame() {
+    this.clearTimer();
+    this.phase = 'lobby';     // lobby | listen | turn | result | roundResults | gameOver
+    this.turnStage = null;    // waiting | countdown | recording | processing
+    this.round = 0;
+    this.sounds = [];
+    this.sound = null;
+    this.turnOrder = [];
+    this.turnIndex = -1;
+    this.currentId = null;
+    this.deadline = null;
+    this.reference = null;    // {soundId, deferred, features}
+    this.roundScores = {};    // playerId -> score (joriy raund)
+    this.lastResult = null;
+    this.token = 0;           // eskirgan taymerlarni bekor qilish uchun
+    for (const p of this.players) { p.total = 0; p.last = null; }
+  }
+
+  // ---------------- yordamchilar ----------------
+  clearTimer() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  after(seconds, fn) {
+    this.clearTimer();
+    const token = ++this.token;
+    this.timer = setTimeout(() => {
+      if (token === this.token) fn();
+    }, seconds * 1000);
+  }
+
+  emit(event, data) { this.io.to(this.channel).emit(event, data); }
+  emitHost(event, data) { this.io.to(this.hostSocketId).emit(event, data); }
+
+  getPlayer(id) { return this.players.find((p) => p.id === id) || null; }
+  getBySocket(socketId) { return this.players.find((p) => p.socketId === socketId) || null; }
+  connectedPlayers() { return this.players.filter((p) => p.connected); }
+
+  publicPlayer(p) {
+    return {
+      id: p.id, name: p.name, character: p.character,
+      total: p.total, last: p.last, connected: p.connected,
+    };
+  }
+
+  snapshot() {
+    const cur = this.getPlayer(this.currentId);
+    return {
+      code: this.code,
+      phase: this.phase,
+      turnStage: this.turnStage,
+      round: this.round,
+      totalRounds: this.totalRounds,
+      mode: this.mode,
+      sound: this.sound ? { id: this.sound.id, title: this.sound.title } : null,
+      players: this.players.map((p) => this.publicPlayer(p)),
+      leaderId: this.leaderId,
+      currentId: this.currentId,
+      currentName: cur ? cur.name : null,
+      turnOrder: this.turnOrder,
+      deadline: this.deadline,
+      canStart: this.phase === 'lobby' && this.connectedPlayers().length >= G.minPlayers,
+      minPlayers: G.minPlayers,
+      maxPlayers: G.maxPlayers,
+      recordSeconds: G.recordSeconds,
+      countdownSeconds: G.countdownSeconds,
+      roundScores: this.roundScores,
+      lastResult: this.lastResult,
+      serverTime: Date.now(),
+    };
+  }
+
+  broadcastState() { this.emit('state', this.snapshot()); }
+
+  ranking() {
+    return this.players
+      .map((p) => ({ id: p.id, name: p.name, character: p.character, total: p.total, round: this.roundScores[p.id] ?? null }))
+      .sort((a, b) => b.total - a.total);
+  }
+
+  takenCharacters() { return this.players.map((p) => p.character); }
+
+  // ---------------- o'yinchilar ----------------
+  join(socket, { name, character, playerId }) {
+    // 1) qayta ulanish
+    if (playerId) {
+      const existing = this.getPlayer(playerId);
+      if (existing) {
+        existing.socketId = socket.id;
+        existing.connected = true;
+        if (existing.removeTimer) { clearTimeout(existing.removeTimer); existing.removeTimer = null; }
+        socket.join(this.channel);
+        this.emitHost('player:reconnected', { id: existing.id });
+        this.broadcastState();
+        return { ok: true, player: this.publicPlayer(existing), rejoined: true };
+      }
+    }
+
+    // 2) yangi o'yinchi
+    if (this.phase !== 'lobby') return { ok: false, error: 'started', message: "O'yin allaqachon boshlangan. Keyingi o'yinni kuting." };
+    if (this.players.length >= G.maxPlayers) return { ok: false, error: 'full', message: "Xona to'lgan" };
+
+    const cleanName = String(name || '').replace(/[<>]/g, '').trim().slice(0, 16);
+    if (!cleanName) return { ok: false, error: 'name', message: 'Ismingizni yozing' };
+    if (this.players.some((p) => p.name.toLowerCase() === cleanName.toLowerCase())) {
+      return { ok: false, error: 'name', message: 'Bu ism band. Boshqa ism tanlang.' };
+    }
+    if (!CHARACTER_IDS.includes(character)) return { ok: false, error: 'character', message: 'Personaj tanlang' };
+    if (this.takenCharacters().includes(character)) {
+      return { ok: false, error: 'character', message: 'Bu personajni boshqa o\'yinchi tanlagan' };
+    }
+
+    const p = {
+      id: crypto.randomUUID(),
+      socketId: socket.id,
+      name: cleanName,
+      character,
+      total: 0,
+      last: null,
+      connected: true,
+      joinedAt: Date.now(),
+    };
+    this.players.push(p);
+    if (!this.leaderId) this.leaderId = p.id;
+    socket.join(this.channel);
+    this.emitHost('player:joined', { player: this.publicPlayer(p), slot: this.players.length - 1 });
+    this.broadcastState();
+    return { ok: true, player: this.publicPlayer(p), rejoined: false };
+  }
+
+  removePlayer(id) {
+    const idx = this.players.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    const [p] = this.players.splice(idx, 1);
+    if (p.removeTimer) clearTimeout(p.removeTimer);
+    if (this.leaderId === id) this.leaderId = this.players[0] ? this.players[0].id : null;
+    this.emitHost('player:left', { id });
+    const s = this.io.sockets.sockets.get(p.socketId);
+    if (s) { s.leave(this.channel); s.emit('kicked', { message: "Siz xonadan chiqdingiz" }); }
+    this.broadcastState();
+  }
+
+  onPlayerDisconnect(socketId) {
+    const p = this.getBySocket(socketId);
+    if (!p) return;
+    p.connected = false;
+    if (this.phase === 'lobby') {
+      // kutish zalida — biroz kutamiz, qaytmasa o'chiramiz
+      p.removeTimer = setTimeout(() => {
+        if (!p.connected && this.phase === 'lobby') this.removePlayer(p.id);
+      }, G.lobbyDisconnectGraceSeconds * 1000);
+    }
+    this.emitHost('player:disconnected', { id: p.id });
+    this.broadcastState();
+  }
+
+  leave(socketId) {
+    const p = this.getBySocket(socketId);
+    if (!p) return;
+    if (this.phase === 'lobby') this.removePlayer(p.id);
+  }
+
+  setRounds(n) {
+    if (this.phase !== 'lobby' && this.phase !== 'gameOver') return;
+    const v = Math.max(1, Math.min(G.maxRounds, Math.floor(Number(n) || G.defaultRounds)));
+    this.totalRounds = v;
+    this.broadcastState();
+  }
+
+  // ---------------- o'yin jarayoni ----------------
+  async start(byPlayerId = null) {
+    if (this.phase !== 'lobby' && this.phase !== 'gameOver') return { ok: false, message: "O'yin allaqachon ketmoqda" };
+    if (byPlayerId && byPlayerId !== this.leaderId) return { ok: false, message: "Faqat birinchi kirgan o'yinchi boshlay oladi" };
+
+    // ulanmagan o'yinchilarni kutish zalidan olib tashlaymiz
+    if (this.phase === 'lobby') {
+      for (const p of this.players.slice()) if (!p.connected) this.removePlayer(p.id);
+    }
+    if (this.connectedPlayers().length < G.minPlayers) return { ok: false, message: `Kamida ${G.minPlayers} o'yinchi kerak` };
+
+    const wantedRounds = this.totalRounds;
+    this.resetGame();
+    this.totalRounds = wantedRounds;
+
+    const pool = await getSoundPool();
+    this.mode = pool.mode;
+    this.sounds = shuffle(pool.sounds).slice(0, this.totalRounds); // bir o'yinda takrorlanmaydi
+    this.totalRounds = this.sounds.length;
+    if (!this.totalRounds) return { ok: false, message: 'Ovozlar topilmadi' };
+
+    this.emit('game:start', { totalRounds: this.totalRounds, mode: this.mode });
+    this.after(1.2, () => this.startRound(1));
+    this.broadcastState();
+    return { ok: true };
+  }
+
+  startRound(n) {
+    this.round = n;
+    this.sound = this.sounds[n - 1];
+    this.phase = 'listen';
+    this.turnStage = null;
+    this.currentId = null;
+    this.roundScores = {};
+    this.lastResult = null;
+    this.reference = { soundId: this.sound.id, ...deferred(), features: null };
+    // navbat tartibi har raundda tasodifiy
+    this.turnOrder = shuffle(this.players.map((p) => p.id));
+    this.turnIndex = -1;
+
+    this.emit('round:start', {
+      round: n,
+      totalRounds: this.totalRounds,
+      sound: this.sound,
+      listenTimes: G.listenTimes,
+      turnOrder: this.turnOrder,
+    });
+    this.broadcastState();
+    // host tinglatib bo'lgach 'host:listenDone' yuboradi; javob kelmasa — zaxira taymer
+    this.after(40, () => this.listenDone());
+  }
+
+  async setReference(soundId, pcm, sampleRate) {
+    if (!this.reference || this.reference.soundId !== soundId || this.reference.features) return;
+    try {
+      const features = await scoring.prepareReference(pcm, sampleRate);
+      this.reference.features = features;
+      this.reference.resolve(features);
+      if (features.silent) console.warn(`[${this.code}] asl ovoz juda past yoki jim: ${soundId}`);
+    } catch (err) {
+      console.error(`[${this.code}] asl ovozni tahlil qilib bo'lmadi:`, err);
+      this.reference.resolve(null);
+    }
+  }
+
+  soundError(soundId, message) {
+    if (!this.sound || this.sound.id !== soundId || this.phase !== 'listen') return;
+    console.warn(`[${this.code}] ovoz yuklanmadi (${soundId}): ${message}. Raund o'tkazib yuboriladi.`);
+    this.emit('toast', { message: `Ovoz yuklanmadi: ${this.sound.title}. Keyingisiga o'tamiz.` });
+    // shu ovozni ro'yxatdan olib tashlaymiz
+    this.sounds.splice(this.round - 1, 1);
+    this.totalRounds = this.sounds.length;
+    if (this.round > this.totalRounds) return this.gameOver();
+    this.after(1.5, () => this.startRound(this.round));
+  }
+
+  listenDone() {
+    if (this.phase !== 'listen') return;
+    this.nextTurn();
+  }
+
+  nextTurn() {
+    this.turnIndex++;
+    if (this.turnIndex >= this.turnOrder.length) return this.endRound();
+    const id = this.turnOrder[this.turnIndex];
+    const p = this.getPlayer(id);
+    if (!p) return this.nextTurn(); // o'yinchi chiqib ketgan
+
+    this.phase = 'turn';
+    this.turnStage = 'waiting';
+    this.currentId = id;
+    this.lastResult = null;
+    this.deadline = Date.now() + G.turnTimeoutSeconds * 1000;
+    this.emit('turn:start', { playerId: id, name: p.name, deadline: this.deadline, timeout: G.turnTimeoutSeconds });
+    this.broadcastState();
+    this.after(G.turnTimeoutSeconds, () => this.finishTurn(id, { score: 0, skipped: true, reason: 'timeout' }));
+  }
+
+  // telefon "Yozish" tugmasini bosdi
+  beginRecording(socketId) {
+    const p = this.getBySocket(socketId);
+    if (!p || this.phase !== 'turn' || this.turnStage !== 'waiting' || p.id !== this.currentId) return false;
+    this.turnStage = 'countdown';
+    this.deadline = null;
+    this.emit('turn:countdown', { playerId: p.id, seconds: G.countdownSeconds });
+    this.broadcastState();
+    // sanoq + yozish + yuklash uchun zaxira taymer
+    this.after(G.countdownSeconds + G.recordSeconds + G.uploadTimeoutSeconds,
+      () => this.finishTurn(p.id, { score: 0, skipped: true, reason: 'upload-timeout' }));
+    return true;
+  }
+
+  recordingStarted(socketId) {
+    const p = this.getBySocket(socketId);
+    if (!p || p.id !== this.currentId || this.turnStage !== 'countdown') return;
+    this.turnStage = 'recording';
+    this.emit('turn:recording', { playerId: p.id, seconds: G.recordSeconds });
+    this.broadcastState();
+  }
+
+  recordingStopped(socketId) {
+    const p = this.getBySocket(socketId);
+    if (!p || p.id !== this.currentId || (this.turnStage !== 'recording' && this.turnStage !== 'countdown')) return;
+    this.turnStage = 'processing';
+    this.emit('turn:processing', { playerId: p.id });
+    this.broadcastState();
+  }
+
+  level(socketId, v) {
+    const p = this.getBySocket(socketId);
+    if (!p || p.id !== this.currentId || this.turnStage !== 'recording') return;
+    this.io.to(this.hostSocketId).volatile.emit('turn:level', { v: Math.max(0, Math.min(1, Number(v) || 0)) });
+  }
+
+  async submitAudio(socketId, { pcm, sampleRate }) {
+    const p = this.getBySocket(socketId);
+    if (!p || p.id !== this.currentId || this.phase !== 'turn') return { ok: false };
+    if (this.turnStage === 'scoring') return { ok: false };
+    if (!['recording', 'processing', 'countdown'].includes(this.turnStage)) return { ok: false };
+    this.turnStage = 'scoring';
+    this.emit('turn:processing', { playerId: p.id });
+    // yuklash taymerini uzaytiramiz: tahlil uchun vaqt
+    this.after(25, () => this.finishTurn(p.id, { score: 0, skipped: true, reason: 'scoring-timeout' }));
+
+    let result;
+    try {
+      const ref = await Promise.race([
+        this.reference.promise,
+        new Promise((r) => setTimeout(() => r(null), 10000)),
+      ]);
+      if (!pcm || !(pcm.byteLength > 0)) throw new Error("Bo'sh yozuv");
+      result = await scoring.compare(ref, pcm, Number(sampleRate) || config.scoring.sampleRate);
+    } catch (err) {
+      console.error(`[${this.code}] baholashda xato:`, err.message);
+      result = { score: 0, details: {}, reason: 'error' };
+    }
+    // agar shu orada navbat o'tib ketgan bo'lsa — e'tiborsiz (finishTurn ham tekshiradi)
+    if (this.currentId !== p.id) return { ok: false };
+    this.finishTurn(p.id, result);
+    return { ok: true };
+  }
+
+  finishTurn(playerId, result) {
+    if (this.phase !== 'turn' || this.currentId !== playerId) return;
+    const p = this.getPlayer(playerId);
+    const score = Math.max(0, Math.min(100, Math.round(result.score || 0)));
+    if (p) { p.total += score; p.last = score; }
+    this.roundScores[playerId] = score;
+    this.phase = 'result';
+    this.turnStage = null;
+    this.deadline = null;
+    this.lastResult = {
+      playerId, name: p ? p.name : '', score,
+      details: result.details || {}, reason: result.reason || null, skipped: !!result.skipped,
+    };
+    this.emit('turn:result', this.lastResult);
+    this.broadcastState();
+    this.after(G.resultShowSeconds, () => this.nextTurn());
+  }
+
+  endRound() {
+    this.phase = 'roundResults';
+    this.currentId = null;
+    this.turnStage = null;
+    const ranking = this.ranking();
+    this.emit('round:results', { round: this.round, totalRounds: this.totalRounds, ranking, sound: this.sound });
+    this.broadcastState();
+    this.after(G.roundResultsSeconds, () => {
+      if (this.round >= this.totalRounds) this.gameOver();
+      else this.startRound(this.round + 1);
+    });
+  }
+
+  gameOver() {
+    this.clearTimer();
+    this.phase = 'gameOver';
+    this.currentId = null;
+    this.turnStage = null;
+    const ranking = this.ranking();
+    this.emit('game:over', { ranking });
+    this.broadcastState();
+  }
+
+  async restart(byPlayerId = null) {
+    if (this.phase !== 'gameOver') return { ok: false };
+    if (byPlayerId && byPlayerId !== this.leaderId) return { ok: false, message: "Faqat birinchi kirgan o'yinchi qayta boshlay oladi" };
+    // ulanmagan o'yinchilar chiqariladi
+    for (const p of this.players.slice()) if (!p.connected) this.removePlayer(p.id);
+    if (this.connectedPlayers().length < G.minPlayers) {
+      this.resetGame();
+      this.broadcastState();
+      this.emit('game:lobby', {});
+      return { ok: true, lobby: true };
+    }
+    this.phase = 'lobby';
+    return this.start();
+  }
+
+  destroy() {
+    this.clearTimer();
+    for (const p of this.players) if (p.removeTimer) clearTimeout(p.removeTimer);
+    this.emit('room:closed', { message: "O'yin tugadi" });
+    this.io.in(this.channel).socketsLeave(this.channel);
+  }
+}
+
+module.exports = { Room, CHARACTER_IDS };

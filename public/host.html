@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ovoz taqlid — Monitor</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎤</text></svg>" />
+  <link rel="stylesheet" href="/css/host.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.min.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <!-- Yuqori chap: xona kodi -->
+  <div id="hud" class="hud" hidden>
+    <div class="hud-code">Kod: <b id="hudCode">----</b></div>
+    <div class="hud-url" id="hudUrl"></div>
+  </div>
+  <div class="hud-right">
+    <span id="modeBadge" class="badge" hidden>TEST REJIMI</span>
+    <button id="fullscreenBtn" class="icon-btn" title="To'liq ekran">⛶</button>
+  </div>
+
+  <!-- Pastki boshqaruv paneli (kutish zali va o'yin oxirida) -->
+  <div id="panel" class="panel hidden">
+    <div id="lobbyMode" class="panel-note" hidden>
+      ⚠️ <b>TEST REJIMI</b>: <code>public/sounds/sounds.json</code> bo'sh — sun'iy test ovozlari ishlatiladi
+    </div>
+    <div class="panel-row">
+      <label id="roundsWrap" class="rounds">Raundlar:
+        <select id="rounds"></select>
+      </label>
+      <button id="startBtn" class="btn primary" disabled>▶ Boshlash</button>
+      <button id="restartBtn" class="btn primary" hidden>🔁 Qayta o'ynash</button>
+    </div>
+    <div id="panelHint" class="panel-hint"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div id="offline" class="offline" hidden>
+    <div>⚠️ Server bilan aloqa uzildi. Qayta ulanmoqda...</div>
+  </div>
+
+  <!-- Boshlang'ich ekran: brauzer ovozni faqat bosishdan keyin ruxsat beradi -->
+  <div id="startOverlay" class="start-overlay">
+    <div class="start-card">
+      <div class="logo">🎤</div>
+      <h1>Ovoz taqlid</h1>
+      <p>Monitor (umumiy ekran) sahifasi</p>
+      <button class="btn primary big">▶ O'yin xonasini ochish</button>
+      <small>Ovoz chiqishi uchun karnay yoqilganini tekshiring</small>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/host/main.js"></script>
+</body>
+</html>
