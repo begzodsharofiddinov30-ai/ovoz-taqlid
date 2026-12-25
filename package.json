@@ -8,17 +8,22 @@
     "dev": "node --watch server.js",
     "cert": "node scripts/make-cert.js",
     "test:scoring": "node scripts/test-scoring.js",
-    "analyze:sounds": "node scripts/analyze-sounds.js"
+    "analyze:sounds": "node scripts/analyze-sounds.js",
+    "thumbs": "node scripts/extract-thumbs.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@pixiv/three-vrm": "^3.7.0",
     "express": "^4.21.2",
     "pitchy": "^4.1.0",
     "qrcode": "^1.5.4",
     "selfsigned": "^2.4.1",
     "socket.io": "^4.8.1",
     "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "pngjs": "^7.0.0"
   }
 }

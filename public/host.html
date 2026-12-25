@@ -10,7 +10,8 @@
     {
       "imports": {
         "three": "/vendor/three/build/three.module.min.js",
-        "three/addons/": "/vendor/three/examples/jsm/"
+        "three/addons/": "/vendor/three/examples/jsm/",
+        "@pixiv/three-vrm": "/vendor/three-vrm/three-vrm.module.min.js"
       }
     }
   </script>
@@ -48,6 +49,13 @@
   </div>
 
   <div id="toast" class="toast"></div>
+
+  <!-- Pastki chap: VRM modellar yuklanishi va mualliflar -->
+  <div class="foot">
+    <div id="modelLoad" class="model-load">Personajlar yuklanmoqda: 0%</div>
+    <div class="model-bar"><i id="modelBar"></i></div>
+    <div id="credits" class="credits">Mualliflar · 3D personajlar: VRoid Project (CC0)</div>
+  </div>
 
   <div id="offline" class="offline" hidden>
     <div>⚠️ Server bilan aloqa uzildi. Qayta ulanmoqda...</div>

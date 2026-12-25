@@ -6,6 +6,7 @@ import { Actor } from './actors.js';
 import { Confetti } from './confetti.js';
 import { HostAudio } from './audio.js';
 import { updateTweens, wait } from './tween.js';
+import { preloadAll, onProgress } from './vrmLoader.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,6 +29,27 @@ stage.onUpdate((dt, t, rawDt) => {
 });
 
 stage.screen.set('message', { title: '🎤 Ovoz taqlid', sub: 'Boshlash uchun ekranni bosing' });
+
+// ---------------- VRM personajlar: sahifa ochilishi bilan fonda yuklanadi ----------------
+onProgress(({ percent, ready, failed, count, done }) => {
+  const el = $('modelLoad');
+  if (done) {
+    el.textContent = failed ? `⚠️ ${failed} ta personaj yuklanmadi — oddiy personaj ishlatiladi` : '✅ Personajlar tayyor';
+    setTimeout(() => { el.hidden = true; }, failed ? 8000 : 2500);
+  } else {
+    el.hidden = false;
+    el.textContent = `Personajlar yuklanmoqda: ${percent}% (${ready}/${count})`;
+  }
+  $('modelBar').style.width = percent + '%';
+});
+preloadAll();
+
+// Mualliflar: public/models/LITSENZIYA.txt dan
+fetch('/models/LITSENZIYA.txt').then((r) => (r.ok ? r.text() : Promise.reject())).then((txt) => {
+  const author = ((txt.match(/^Muallif:\s*(.+)$/m) || [])[1] || '').replace(/\s*\(.*?\)\s*$/, '').trim();
+  const lic = ((txt.match(/^Litsenziya:\s*(\S+)/m) || [])[1] || '').trim();
+  if (author) $('credits').textContent = `Mualliflar · 3D personajlar: ${author}${lic ? ` (${lic})` : ''}`;
+}).catch(() => { /* standart matn qoladi */ });
 
 // ---------------- UI yordamchilari ----------------
 function toast(msg, ms = 3500) {
@@ -90,7 +112,7 @@ function layoutHomes(walk = true) {
 
 function addActor(p, animate) {
   if (actors.has(p.id)) return actors.get(p.id);
-  const a = new Actor(stage.scene, p);
+  const a = new Actor(stage.scene, p, { lookTarget: stage.camera });
   actors.set(p.id, a);
   const idx = state ? state.players.findIndex((x) => x.id === p.id) : actors.size - 1;
   const home = stage.homeSlot(idx < 0 ? actors.size - 1 : idx, 4);
@@ -263,9 +285,12 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
   for (let i = 0; i < listenTimes; i++) {
     if (token !== roundToken) return;
     stage.screen.patch({ status: `🔊 Tinglang (${i + 1}/${listenTimes})`, playIndex: i + 1, progress: 0 });
+    // personajlar mikrofon tomonga qarab tinglaydi
+    for (const a of actors.values()) a.listen(stage.micPos);
     await audio.play(item, (p) => { stage.screen.data.progress = p; });
     await wait(i < listenTimes - 1 ? 0.9 : 0.6);
   }
+  for (const a of actors.values()) a.stopListen();
   if (token !== roundToken) return;
   stage.screen.patch({ status: 'Endi takrorlash navbati!', progress: 1 });
   await wait(0.8);
@@ -274,6 +299,7 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
 
 socket.on('turn:start', async ({ playerId, deadline, timeout }) => {
   roundToken++; // tinglash tugadi
+  for (const x of actors.values()) x.stopListen();
   currentTurnId = playerId;
   const p = state && state.players.find((x) => x.id === playerId);
   const a = actors.get(playerId);
@@ -305,7 +331,7 @@ socket.on('turn:recording', ({ seconds }) => {
 
 socket.on('turn:level', ({ v }) => {
   const a = actors.get(currentTurnId);
-  if (a) a.char.setMouth(Math.min(1, v * 1.5));
+  if (a) a.setMouth(Math.min(1, v * 1.6));
   stage.screen.data.level = v;
 });
 
@@ -315,39 +341,43 @@ socket.on('turn:playback', async ({ playerId, pcm, sampleRate }, done) => {
   stage.screen.patch({ stage: 'playback', level: 0 });
   stage.shot('closeup', 1.4);
   await audio.playPcm(pcm, sampleRate, (v) => {
-    if (a && currentTurnId === playerId) a.char.setMouth(Math.min(1, v * 1.5));
+    if (a && currentTurnId === playerId) a.setMouth(Math.min(1, v * 1.5));
     stage.screen.data.level = v;
   });
-  if (a) a.char.setMouth(0);
+  if (a) a.setMouth(0);
   if (currentTurnId === playerId) stage.screen.patch({ stage: 'processing' });
   if (typeof done === 'function') done(); // serverga: eshittirish tugadi — ball ko'rsatish mumkin
 });
 
 socket.on('turn:processing', () => {
   const a = actors.get(currentTurnId);
-  if (a) a.char.setMouth(0);
+  if (a) a.setMouth(0);
   stage.screen.patch({ stage: 'processing' });
 });
 
 socket.on('turn:result', async (r) => {
   const a = actors.get(r.playerId);
   const p = state && state.players.find((x) => x.id === r.playerId);
-  if (a) a.char.setMouth(0);
+  if (a) a.setMouth(0);
   stage.screen.set('score', { ...r, character: p ? p.character : 'cat', roundLabel: roundLabel() }, 2500);
   stage.shot('result', 1.3);
   await wait(1.3); // ball sanalib chiqadi
   if (!a || currentTurnId !== r.playerId) return;
-  if (r.score >= 70) {
+  // ballga qarab: yuz ifodasi (2 s) + animatsiya
+  if (r.score >= 75) {
     audio.fanfare();
     const pos = a.root.position.clone();
     pos.y += 1;
     confetti.burst(pos, 200);
+    a.setEmotion('happy', 2);
     await a.celebrate(3);
   } else if (r.score >= 40) {
     audio.beep(523, 0.15, 'triangle', 0.2);
+    a.setEmotion('relaxed', 2);
     await a.nod(3);
   } else {
     audio.sad();
+    a.setEmotion('sad', 2);
     await a.fall();
   }
   if (currentTurnId === r.playerId) {
@@ -387,14 +417,18 @@ socket.on('game:over', async ({ ranking }) => {
   await stage.showPodium(true);
   if (token !== roundToken) return;
   // pastki o'rinlardan boshlab, g'olib oxirida chiqadi
+  let winnerClimb = Promise.resolve();
   for (let i = ranking.length - 1; i >= 0; i--) {
     const a = actors.get(ranking[i].id);
     if (!a) continue;
-    a.climbPodium(stage.podiumSpot(i + 1));
+    const climb = a.climbPodium(stage.podiumSpot(i + 1));
+    if (i === 0) winnerClimb = climb;
     await wait(0.6);
     if (token !== roundToken) return;
   }
-  await wait(1.6);
+  // g'olib shohsupa tepasiga chiqib bo'lgach raqs boshlanadi (aks holda raqs chiqishni bekor qiladi)
+  await Promise.race([winnerClimb, wait(6)]);
+  await wait(0.4);
   if (token !== roundToken) return;
   audio.fanfare();
   const w = winner && actors.get(winner.id);
@@ -403,7 +437,8 @@ socket.on('game:over', async ({ ranking }) => {
     pos.y += 1.2;
     confetti.burst(pos, 260, 1.3);
     setTimeout(() => confetti.burst(pos, 160, 1.6), 900);
-    await w.celebrate(2);
+    w.setEmotion('happy', 6);
+    await w.dance(6);
   }
 });
 
@@ -459,4 +494,5 @@ if (new URLSearchParams(location.search).has('debug')) {
     if (names[i]) stage.shot(names[i]);
   });
   window.__stage = stage;
+  window.__actors = actors;
 }

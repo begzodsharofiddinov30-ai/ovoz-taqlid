@@ -3,7 +3,7 @@
 //  Matnlar, QR, to'lqin shakli, sanoq, ball va reytinglar shu yerda chiziladi.
 // =============================================================
 import * as THREE from 'three';
-import { getCharacterMeta } from '../common/characters.js';
+import { getCharacterMeta } from '../common/characterMeta.js';
 
 const W = 1600, H = 900;
 const FONT = '"Nunito", "Segoe UI", system-ui, -apple-system, sans-serif';

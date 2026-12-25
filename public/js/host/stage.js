@@ -46,6 +46,7 @@ export class Stage {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace; // VRM (MToon) teksturalari to'g'ri rangda
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     container.appendChild(renderer.domElement);
@@ -290,7 +291,7 @@ export class Stage {
       group: 'spot',
       onUpdate: (t) => {
         this.spotOn = from + (target - from) * t;
-        this.spot.intensity = this.spotOn * 7;
+        this.spot.intensity = this.spotOn * 4; // VRM (MToon) yorqin teksturalari oqarib ketmasin
         this.beam.material.opacity = this.spotOn * 0.35;
         this.pool.material.opacity = this.spotOn * 0.22;
       },
@@ -385,6 +386,8 @@ export class Stage {
   }
 
   get speakerPos() { return SPEAKER_POS.clone(); }
+  /** Mikrofon boshi (tinglayotgan personajlar shu tomonga qaraydi). */
+  get micPos() { return new THREE.Vector3(MIC_POS.x, 1.5, MIC_POS.z); }
 
   // ---------------- kamera ----------------
   shot(name, speed = 1.6) {

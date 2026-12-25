@@ -35,6 +35,20 @@ app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'th
   maxAge: '7d',
   index: false,
 }));
+app.use('/vendor/three-vrm', express.static(path.join(__dirname, 'node_modules', '@pixiv', 'three-vrm', 'lib'), {
+  maxAge: '7d',
+  index: false,
+}));
+// VRM modellar (~15 MB) va ularning rasmlari: uzoq muddatli kesh — har biri bir marta yuklanadi.
+// Fayl almashtirilsa, public/js/common/characterMeta.js dagi MODEL_VERSION ni oshiring.
+app.use('/models', express.static(path.join(PUBLIC, 'models'), {
+  index: false,
+  setHeaders: (res, file) => {
+    if (/\.(vrm|png)$/i.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else res.setHeader('Cache-Control', 'no-cache');
+    if (/\.vrm$/i.test(file)) res.setHeader('Content-Type', 'model/gltf-binary');
+  },
+}));
 app.use('/sounds', express.static(path.join(PUBLIC, 'sounds'), {
   setHeaders: (res, file) => {
     if (file.endsWith('.json')) res.setHeader('Cache-Control', 'no-store');

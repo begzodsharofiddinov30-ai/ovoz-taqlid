@@ -9,7 +9,8 @@ const { getSoundPool, soundCount, recordSecondsFor } = require('./sounds');
 const bots = require('./bots');
 
 const G = config.game;
-const CHARACTER_IDS = ['cat', 'robot', 'frog', 'chick', 'ghost', 'bear'];
+// public/js/common/characterMeta.js dagi VRM personajlar bilan bir xil bo'lishi shart
+const CHARACTER_IDS = ['shino', 'bibi', 'vita', 'viktoriya'];
 
 function shuffle(arr) {
   const a = arr.slice();

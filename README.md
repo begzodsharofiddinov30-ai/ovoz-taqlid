@@ -26,32 +26,40 @@ ovoz-taqlid/
 ├── scripts/
 │   ├── make-cert.js          # Lokal HTTPS uchun self-signed sertifikat
 │   ├── test-scoring.js       # Baholashni test ovozlari bilan tekshirish
-│   └── analyze-sounds.js     # sounds.json dagi haqiqiy ovozlarni tahlil qilish
+│   ├── analyze-sounds.js     # sounds.json dagi haqiqiy ovozlarni tahlil qilish
+│   └── extract-thumbs.js     # VRM ichidagi rasmni thumbs/ ga chiqarish (npm run thumbs)
 └── public/
     ├── host.html             # Monitor sahifasi (/host)
     ├── join.html             # Telefon sahifasi (/join/KOD)
     ├── css/host.css, css/phone.css
+    ├── models/
+    │   ├── personaj_1.vrm … personaj_4.vrm   # 4 ta anime personaj (VRM 0.x, ~15 MB)
+    │   ├── LITSENZIYA.txt    # manba va litsenziya (CC0) — «Mualliflar» shu yerdan olinadi
+    │   └── thumbs/personaj_N.png             # telefon uchun 256×256 rasmlar
     ├── sounds/
     │   ├── sounds.json       # OVOZLAR RO'YXATI (17 ta ovoz; bo'sh bo'lsa → test rejimi)
     │   ├── ovoz_01.mp3 … ovoz_17.mp3
     │   └── sounds.example.json
     └── js/
         ├── common/
-        │   ├── characters.js # 6 ta low-poly personaj (Three.js geometriyalari)
+        │   ├── characterMeta.js # 4 ta personaj: nom, rang, model, rasm (Three.js'siz)
+        │   ├── characters.js # Zaxira: low-poly geometrik personajlar (VRM yuklanmasa)
         │   ├── testSounds.js # 5 ta sun'iy test ovozi
         │   └── audioUtils.js # qayta namunalash, PCM
         ├── host/
         │   ├── main.js       # Socket hodisalari → 3D sahna
         │   ├── stage.js      # Sahna, yorug'lik, ekran, mikrofon, shohsupa, kamera
         │   ├── screen.js     # Sahnadagi katta 3D ekran (matn, QR, to'lqin, ball)
-        │   ├── actors.js     # Personaj animatsiyalari + 3D ism yorlig'i
+        │   ├── actors.js     # Personaj harakatlari (yurish, sakrash...) + 3D ism yorlig'i
+        │   ├── vrmLoader.js  # VRM modellarni bir marta, fonda yuklash (foiz bilan)
+        │   ├── vrmAvatar.js  # Yuz ifodalari, ko'z qisish, og'iz harakati
+        │   ├── animations.js # Suyak animatsiyalari: idle, yurish, sakrash, raqs...
         │   ├── confetti.js   # Konfetti (InstancedMesh)
         │   ├── audio.js      # Ovozni yuklash/ijro, asl ovozni serverga yuborish
         │   └── tween.js      # Kichik animatsiya kutubxonasi
         └── phone/
             ├── main.js       # Telefon oqimi (kirish, navbat, natija)
-            ├── recorder.js   # Mikrofon, MediaRecorder, ovoz darajasi
-            └── preview.js    # Kichik aylanuvchi 3D personaj
+            └── recorder.js   # Mikrofon, MediaRecorder, ovoz darajasi
 ```
 
 ---
@@ -141,8 +149,21 @@ Kodda hech qanday manzil qattiq yozilmagan: brauzer serverga `io()` bilan aynan 
 4. Har raund: asl ovoz 2 marta qo'yiladi → navbat tartibi tasodifiy → navbatdagi personaj mikrofonga chiqadi.
 5. Navbatdagi o'yinchi **«Yozish»** ni bosadi → 3-2-1 → yozuv (oldinroq «To'xtatish» mumkin). Yozish vaqti ovozga moslanadi: **asl ovoz uzunligi + 2 soniya**, kamida 4, ko'pi bilan 10 soniya. Qolgan vaqt telefonda ham, monitorda ham chiziq va soniya bilan ko'rsatiladi.
 6. O'yinchining yozuvi monitor karnayidan **qayta eshittiriladi** (personaj og'zi ovozga mos harakatlanadi). O'chirish: `config.js` → `game.playbackRecordings: false`.
-7. Ball monitorda katta raqam bilan chiqadi: ≥70 — personaj sakraydi + konfetti, 40–69 — bosh irg'aydi, <40 — yiqiladi.
-8. Oxirida g'olib 1-o'rinli shohsupaga chiqadi; **«Qayta o'ynash»** tugmasi paydo bo'ladi.
+7. Ball monitorda katta raqam bilan chiqadi: ≥75 — personaj xursand bo'lib sakraydi + konfetti, 40–74 — jilmayib bosh irg'aydi va qo'l silkitadi, <40 — xafa bo'lib orqaga o'tirib qoladi.
+8. Oxirida g'olib 1-o'rinli shohsupaga chiqib raqsga tushadi; **«Qayta o'ynash»** tugmasi paydo bo'ladi.
+
+---
+
+## 👧 Personajlar (VRM)
+
+4 ta anime personaj: **Shino, Bibi, Vita, Viktoriya** (`public/models/personaj_1..4.vrm`, VRoid Project, CC0). Har bir personajni faqat bitta o'yinchi tanlay oladi: telefonda band personaj xira bo'lib, ustida «Band» yozuvi turadi.
+
+- **Telefon** og'ir modelni yuklamaydi, faqat `thumbs/` dagi kichik rasmlarni ko'rsatadi. Rasmlar VRM ichidan olinadi: `npm run thumbs`.
+- **Monitor** sahifa ochilishi bilan 4 ta modelni fonda yuklay boshlaydi (pastki chapda foiz ko'rinadi). Har bir model bir marta yuklanadi va brauzer keshida saqlanadi (`Cache-Control: immutable`). Model fayli almashtirilsa, `public/js/common/characterMeta.js` dagi `MODEL_VERSION` ni oshiring.
+- Model yuklanmasa, o'rniga eski geometrik personaj (mushuk, jo'ja, robot, arvoh) chiqadi.
+- Animatsiyalar kod orqali beriladi (`animations.js`): nafas olish, mikrofonga yurish, sakrash, bosh irg'ash, yiqilish, g'olib raqsi. Holatlar orasida 0.3 s silliq o'tish bor.
+- Yuz: har 2–5 soniyada ko'z qisadi. Yozish paytida og'iz telefon ovoz kuchiga mos ochiladi (sekundiga ~20 marta yangilanadi). Asl ovoz qo'yilganda personajlar mikrofon tomonga qarab tinglaydi.
+- Personaj yangi qo'shish: `.vrm` faylni `public/models/` ga qo'ying, `characterMeta.js` va `src/room.js` dagi `CHARACTER_IDS` ga qo'shing, `npm run thumbs` ni ishga tushiring.
 
 **Qoidalar:**
 - Navbatdagi o'yinchi 20 soniya ichida «Yozish» ni bosmasa — navbati o'tkazib yuboriladi va 0 ball oladi.

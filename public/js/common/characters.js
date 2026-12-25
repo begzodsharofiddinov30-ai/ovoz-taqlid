@@ -1,10 +1,11 @@
 // =============================================================
 //  Low-poly multfilm personajlar — faqat Three.js geometriyalaridan.
-//  Host (3D sahna) va telefon (kichik ko'rinish) ikkalasi ham ishlatadi.
+//  ZAXIRA: asosiy personajlar VRM modellar (characterMeta.js, vrmLoader.js).
+//  VRM yuklanmasa, host sahnasida shu geometrik personaj chiqadi.
 // =============================================================
 import * as THREE from 'three';
 
-export const CHARACTERS = [
+export const GEO_CHARACTERS = [
   { id: 'cat',   name: 'Mushuk',  color: '#ff5d6c', accent: '#ffd3d8' },
   { id: 'robot', name: 'Robot',   color: '#3d8bff', accent: '#bfe0ff' },
   { id: 'frog',  name: 'Qurbaqa', color: '#3fcf5e', accent: '#d9ffc9' },
@@ -13,7 +14,7 @@ export const CHARACTERS = [
   { id: 'bear',  name: 'Ayiq',    color: '#e08a3c', accent: '#ffd9b0' },
 ];
 
-export const getCharacterMeta = (id) => CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
+const getGeoMeta = (id) => GEO_CHARACTERS.find((c) => c.id === id) || GEO_CHARACTERS[0];
 
 const geoCache = new Map();
 function geo(key, make) {
@@ -69,7 +70,7 @@ function makeMouth(w) {
  * @returns {{root: THREE.Group, pivot: THREE.Group, setMouth(v:number):void, update(dt:number,time:number):void, meta:object, arms:THREE.Object3D[]}}
  */
 export function createCharacter(id, { shadows = true } = {}) {
-  const meta = getCharacterMeta(id);
+  const meta = getGeoMeta(id);
   const root = new THREE.Group();     // dunyo joylashuvi
   const pivot = new THREE.Group();    // chayqalish / yiqilish / sakrash (oyoq ostidan)
   root.add(pivot);

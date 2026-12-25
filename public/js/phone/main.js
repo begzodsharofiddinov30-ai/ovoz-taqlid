@@ -1,9 +1,8 @@
 // =============================================================
 //  Telefon (o'yinchi pulti): kirish, mikrofon, navbat, yozish va natijalar.
 // =============================================================
-import { CHARACTERS, getCharacterMeta } from '../common/characters.js';
+import { CHARACTERS, getCharacterMeta } from '../common/characterMeta.js';
 import { Recorder } from './recorder.js';
-import { Preview } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,12 +12,20 @@ const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catc
 const socket = io({ transports: ['websocket', 'polling'] });
 const recorder = new Recorder();
 
-let preview = null;
-try {
-  const canvas = document.createElement('canvas');
-  preview = new Preview(canvas);
-} catch (err) {
-  console.warn('3D ko\'rinish ishlamadi (WebGL yo\'q):', err);
+// Telefon og'ir 3D modelni yuklamaydi — personaj rasmi (VRM ichidan olingan thumbnail) ko'rsatiladi
+function setPortrait(slotId, charId) {
+  const slot = $(slotId);
+  const meta = getCharacterMeta(charId);
+  let img = slot.querySelector('img');
+  if (!img) { img = document.createElement('img'); img.alt = ''; slot.appendChild(img); }
+  if (img.getAttribute('src') !== meta.thumb) {
+    img.src = meta.thumb;
+    slot.classList.remove('pop');
+    void slot.offsetWidth; // animatsiyani qayta boshlash
+    slot.classList.add('pop');
+  }
+  slot.style.setProperty('--c', meta.color);
+  slot.dataset.name = meta.name;
 }
 
 // ---------------- holat ----------------
@@ -64,11 +71,27 @@ function toast(msg, ms = 3000) {
 // ---------------- ko'rinishlar ----------------
 function show(view) {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === view));
-  if (!preview) return;
-  if (view === 'v-join') { preview.mount($('slotJoin')); preview.start(); }
-  else if (view === 'v-lobby') { preview.mount($('slotLobby')); preview.start(); }
-  else preview.stop();
+  if (view === 'v-join') startTakenPoll();
+  else stopTakenPoll();
 }
+
+// Forma ochiq turganda band personajlar ro'yxati yangilanib turadi
+let takenPoll = null;
+function startTakenPoll() {
+  if (takenPoll) return;
+  takenPoll = setInterval(async () => {
+    if (!code || joined || !socket.connected) return;
+    const chk = await emitAck('room:check', { code }, 4000);
+    if (!chk.ok || joined) return;
+    const next = chk.taken || [];
+    if (next.join() !== takenChars.join()) {
+      takenChars = next;
+      if (takenChars.includes(selectedChar)) selectedChar = (CHARACTERS.find((c) => !takenChars.includes(c.id)) || {}).id || null;
+      renderCharGrid();
+    }
+  }, 3000);
+}
+function stopTakenPoll() { clearInterval(takenPoll); takenPoll = null; }
 
 function showError(emoji, title, text, retry = true) {
   $('errEmoji').textContent = emoji;
@@ -114,7 +137,7 @@ function showJoinForm(taken, askCode) {
   if (askCode) $('codeInput').value = code;
   $('nameInput').value = $('nameInput').value || localStorage.getItem(NAME_KEY) || '';
   if (!selectedChar || takenChars.includes(selectedChar)) {
-    selectedChar = (CHARACTERS.find((c) => !takenChars.includes(c.id)) || CHARACTERS[0]).id;
+    selectedChar = (CHARACTERS.find((c) => !takenChars.includes(c.id)) || {}).id || null;
   }
   renderCharGrid();
   $('joinError').textContent = '';
@@ -125,11 +148,13 @@ function renderCharGrid() {
   const grid = $('charGrid');
   grid.innerHTML = '';
   for (const c of CHARACTERS) {
+    const taken = takenChars.includes(c.id);
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'char' + (c.id === selectedChar ? ' sel' : '');
-    b.disabled = takenChars.includes(c.id);
-    b.innerHTML = `<span class="sw" style="background:${c.color}"></span>${esc(c.name)}`;
+    b.className = 'char' + (c.id === selectedChar ? ' sel' : '') + (taken ? ' taken' : '');
+    b.disabled = taken;
+    b.style.setProperty('--c', c.color);
+    b.innerHTML = `<img src="${c.thumb}" alt="" loading="eager" /><span class="nm">${esc(c.name)}</span>${taken ? '<span class="band">Band</span>' : ''}`;
     b.addEventListener('click', () => {
       selectedChar = c.id;
       renderCharGrid();
@@ -137,7 +162,8 @@ function renderCharGrid() {
     });
     grid.appendChild(b);
   }
-  if (preview) preview.setCharacter(selectedChar);
+  if (selectedChar) setPortrait('slotJoin', selectedChar);
+  $('slotJoin').hidden = !selectedChar;
 }
 
 $('joinForm').addEventListener('submit', async (e) => {
@@ -146,7 +172,7 @@ $('joinForm').addEventListener('submit', async (e) => {
   if (!$('codeField').hidden) code = $('codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
   if (code.length !== 4) return ($('joinError').textContent = '4 belgili xona kodini yozing');
   if (!name) return ($('joinError').textContent = 'Ismingizni yozing');
-  if (!selectedChar) return ($('joinError').textContent = 'Personaj tanlang');
+  if (!selectedChar) return ($('joinError').textContent = "Bo'sh personaj qolmadi — xona to'lgan");
   $('joinBtn').disabled = true;
   requestWakeLock();
   const res = await emitAck('player:join', { code, name, character: selectedChar });
@@ -171,7 +197,7 @@ async function onJoined(res, info) {
   joined = true;
   state = res.state;
   if (state) clockSkew = Date.now() - state.serverTime;
-  if (preview) preview.setCharacter(me.character);
+  setPortrait('slotLobby', me.character);
   if (res.rejoined) toast("Qayta ulandingiz — o'yin davom etmoqda");
 
   if (!micOk) {
@@ -464,7 +490,7 @@ function startRecording() {
   recorder.start((v) => {
     level = v;
     const now = performance.now();
-    if (now - lastSent > 66) {
+    if (now - lastSent > 50) { // ~20 marta/s — monitorda og'iz harakati uchun
       lastSent = now;
       socket.volatile.emit('rec:level', Math.round(v * 100) / 100);
     }

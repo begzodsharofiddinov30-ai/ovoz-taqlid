@@ -1,0 +1,17 @@
+Anime personajlar - Ovoz taqlid o'yini uchun
+
+Manba: https://opengameart.org/content/vroid-studio-cc0-models
+Muallif: VRoid Project (pixiv)
+Litsenziya: CC0 (jamoat mulki) - shaxsiy va tijorat loyihalarida bepul,
+muallifni ko'rsatish shart emas.
+Rasmiy shartlar: https://vroid.pixiv.help/hc/en-us/articles/4402614652569
+
+Fayllar (VRM 0.x formati, Three.js'da @pixiv/three-vrm bilan yuklanadi):
+  personaj_1.vrm  <-  Sendagaya Shino.vrm  (千駄ヶ谷篠, 14.2 MB)
+  personaj_2.vrm  <-  AvatarSample_E.vrm  (ビビ, 17.1 MB)
+  personaj_3.vrm  <-  AvatarSample_F.vrm  (ヴィータ, 13.5 MB)
+  personaj_4.vrm  <-  AvatarSample_G.vrm  (ヴィクトリア・ルービン, 14.6 MB)
+
+Har bir modelda: to'liq humanoid skelet, og'iz ifodalari (a, i, u, e, o),
+ko'z qisish (blink), yuz ifodalari (joy, sorrow, angry, fun).
+Modellarda tayyor animatsiya yo'q - harakatlar kod orqali beriladi.

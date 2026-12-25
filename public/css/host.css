@@ -54,3 +54,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0618; col
 .btn.ghost { background: rgba(255,255,255,.12); color: #fff; }
 .panel-row .btn { flex: 1 1 100%; white-space: nowrap; }
 .panel { width: min(320px, calc(100vw - 36px)); }
+
+/* pastki chap: modellar yuklanishi va mualliflar */
+.foot { position: fixed; left: 16px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; z-index: 5;
+  pointer-events: none; max-width: 46vw; }
+.model-load { font-size: 14px; font-weight: 800; background: rgba(10,5,25,.6); padding: 5px 10px; border-radius: 10px; width: fit-content; }
+.model-bar { width: 220px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+.model-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff4fd8, #ffd23d); transition: width .3s; }
+.model-load[hidden] + .model-bar { display: none; }
+.credits { font-size: 12px; opacity: .55; text-shadow: 0 1px 2px #000; }
