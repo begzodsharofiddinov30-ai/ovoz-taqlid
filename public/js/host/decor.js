@@ -185,6 +185,9 @@ export class Audience {
     this.laughW = 0;    // 0..1 — izza: ko'rsatib kulish
     this.laughLeft = 0;
     this.laughTarget = new THREE.Vector3();
+    this.groove = 0;    // 0..1 — final musiqasi: ritmga silkinish
+    this.grooveOn = false;
+    this.beat = 0;      // musiqa zarbi (0..1), tashqaridan beriladi
     this.dummy = new THREE.Object3D();
     this.qA = new THREE.Quaternion();
     this.qB = new THREE.Quaternion();
@@ -208,12 +211,16 @@ export class Audience {
     if (this.laughLeft > 0) this.laughLeft -= dt;
     this.laughW += ((this.laughLeft > 0 ? 1 : 0) - this.laughW) * Math.min(1, dt * 6);
     const L = this.laughW;
+    this.groove += ((this.grooveOn ? 1 : 0) - this.groove) * Math.min(1, dt * 2);
+    const G = this.groove;
     const d = this.dummy;
     this.people.forEach((p, i) => {
       // kulgi: yelkalar tez-tez silkinadi, tana orqa-oldinga chayqaladi
       const shake = L * Math.abs(Math.sin(t * 17 + p.phase * 3)) * 0.045;
-      const hop = this.cheer * Math.max(0, Math.sin(t * 9 + p.phase)) * 0.12 + shake;
-      const sway = Math.sin(t * 1.1 + p.phase) * 0.03 + L * Math.sin(t * 6 + p.phase) * 0.09;
+      const hop = this.cheer * Math.max(0, Math.sin(t * 9 + p.phase)) * 0.12 + shake +
+        G * (0.03 + this.beat * 0.14) * (0.7 + 0.3 * Math.sin(p.phase * 5));
+      const sway = Math.sin(t * 1.1 + p.phase) * 0.03 + L * Math.sin(t * 6 + p.phase) * 0.09 +
+        G * Math.sin(t * 2.4 + (i % 2) * Math.PI) * 0.1;
       // izzada o'rnidan turadi — kadrda ko'rinadi (tinch holatda yorliqlarni to'smaydi)
       const by = this.y + 0.62 * p.s + hop + L * (p.z > 3.5 ? 0.24 : 0.16);
       d.rotation.set(0, 0, sway);
@@ -231,7 +238,9 @@ export class Audience {
       for (const side of [-1, 1]) {
         const down = Math.PI - 0.15;                 // pastga osilgan
         const up = side * (0.22 + clap * 0.22);      // tepada, bir-biriga yaqinlashadi
-        let rz = down + (up - down) * this.cheer;
+        // finalda qo'llar tepada, ritmga chayqaladi (qarsak bo'lmasa)
+        const raise = Math.max(this.cheer, G * 0.85);
+        let rz = down + (up + G * (1 - this.cheer) * side * 0.25 * Math.sin(t * 2.4 + (i % 2) * Math.PI) - down) * raise;
         // ikkinchi qo'l kulganda qoringa (biroz ichkariga)
         rz += L * side * -0.35 * (side === pointSide && p.pointer ? 0 : 1);
         d.rotation.set(0, 0, side < 0 ? rz : -rz);

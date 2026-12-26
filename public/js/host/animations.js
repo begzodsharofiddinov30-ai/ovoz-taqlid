@@ -10,7 +10,7 @@
 //    • tizza/tirsak   : lowerLeg.x > 0 — tizza bukiladi
 //  Euler tartibi 'XYZ': avval z (qo'lni tushirish), keyin x (oldinga/orqaga silkitish).
 //
-//  Holatlar: idle, listen, walk, cheer, jump, nod, fall, win.
+//  Holatlar: idle, listen, walk, cheer, jump, nod, fall, shame, clap, win.
 //  Holat almashganda joriy pozadan yangisiga BLEND_SECONDS davomida silliq o'tiladi.
 // =============================================================
 import * as THREE from 'three';
@@ -255,6 +255,28 @@ const STATES = {
       add(p, `${side}Foot`, -0.1 * k, 0, 0);
     }
     p.hips[1] -= 0.03 * k;
+    return p;
+  },
+
+  /** Qarsak: qo'llar ko'krak oldida, kaftlar ritm bilan uriladi; tana ozgina chayqaladi. */
+  clap(t, prm) {
+    const p = breathe(rest(pose()), t, 0.5);
+    const k = smooth(clamp(t / 0.4, 0, 1));
+    for (const b of ['leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand']) {
+      p.bones[b] = p.bones[b].map((v) => v * (1 - k));
+    }
+    const rate = prm.rate || 2.6;                         // qarsak/s
+    const c = Math.pow(Math.abs(Math.sin(t * Math.PI * rate + (prm.phase || 0))), 0.6); // 1 — ochiq, 0 — urildi
+    for (const side of ['left', 'right']) {
+      const s = side === 'left' ? 1 : -1;
+      arm(p, side, { up: -0.85 * k, elbow: 1.4 * k, elbowZ: 0.3 * k });
+      // yelka oldinga buriladi (vertikal o'q atrofida); qarsakda qo'llar ochilib-yopiladi
+      add(p, `${side}UpperArm`, 0, -s * (1.1 - 0.45 * c) * k, 0);
+    }
+    const sw = Math.sin(t * 2.2 + (prm.phase || 0));
+    add(p, 'hips', 0, sw * 0.05, sw * 0.03);
+    add(p, 'spine', 0.04 * k, -sw * 0.04, 0);
+    add(p, 'head', 0.03 + 0.04 * (1 - c) * k, sw * 0.08, 0);
     return p;
   },
 

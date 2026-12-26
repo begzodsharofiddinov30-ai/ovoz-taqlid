@@ -9,6 +9,7 @@ import { updateTweens, wait } from './tween.js';
 import { preloadAll, onProgress } from './vrmLoader.js';
 import { PlayerCard } from './playerCard.js';
 import { Throwables } from './throwables.js';
+import { Finale } from './finale.js';
 import * as THREE from 'three';
 import { getCharacterMeta } from '../common/characterMeta.js';
 
@@ -23,6 +24,7 @@ const confetti = new Confetti(stage.scene);
 const audio = new HostAudio();
 const card = new PlayerCard(stage.overlay); // bloom'dan keyin chiziladi
 const throwables = new Throwables(stage.scene); // izza: pomidor, tuxum, karam, banan
+const finale = new Finale(stage, confetti);     // g'olib: prozhektorlar, konfetti yomg'iri, uchqunlar
 stage.spectrum = () => audio.spectrum();
 const actors = new Map(); // playerId -> Actor
 const socket = io({ autoConnect: false, transports: ['websocket', 'polling'] });
@@ -39,6 +41,8 @@ stage.onUpdate((dt, t, rawDt) => {
   for (const a of actors.values()) a.update(dt, t);
   card.update(stage.camera, performance.now());
   throwables.update(dt, stage.camera);
+  finale.update(dt, t);
+  if (stage.audience.groove > 0.01) stage.audience.beat += (audio.bass() - stage.audience.beat) * Math.min(1, dt * 12);
 });
 
 stage.screen.set('message', { title: '🎤 Ovoz taqlid', sub: 'Boshlash uchun ekranni bosing' });
@@ -304,6 +308,7 @@ socket.on('toast', ({ message }) => toast(message));
 
 socket.on('game:start', ({ totalRounds, mode }) => {
   roundToken++;
+  endFinale(0.5);
   setCurrent(null);
   card.hide();
   hideBanner();
@@ -328,6 +333,8 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
   for (const a of actors.values()) if (a.anim === 'idle') a.goHome();
   stage.shot('listen', 1.4);
   const label = `${round}/${totalRounds}-raund`;
+  // oxirgi raund: g'olib musiqasini fonda oldindan yuklab qo'yamiz (sahifa ochilishiga ta'sir qilmaydi)
+  if (round >= totalRounds) audio.preloadMusic();
   // katta ekranda faqat: raund, ovoz nomi, to'lqin
   stage.screen.set('round', { title: sound.title, roundLabel: label, peaks: null, progress: 0 }, true);
 
@@ -552,41 +559,100 @@ socket.on('round:results', ({ ranking }) => {
   renderBoard();
 });
 
+// ---------------- final: g'olib e'lon qilinishi ----------------
+const APPLAUSE_SFX = ['olqish', 'qarsak', 'applause']; // public/sfx da bo'lsa — musiqa bilan 3 s olqish
+let finaleOn = false;
+let finaleFallback = null;
+
+function showFinaleCtl(show) {
+  $('finaleCtl').hidden = !show;
+  if (show) $('muteMusicBtn').textContent = audio.musicMuted ? '🔊 Musiqani yoqish' : "🔇 Musiqani o'chirish";
+}
+
+/** Final sahnani yakunlash: musiqa fade-out, prozhektor/konfetti to'xtaydi, personajlar tinchlanadi. */
+function endFinale(fade = 1.5) {
+  clearTimeout(finaleFallback);
+  audio.stopMusic(fade);
+  if (!finaleOn) return;
+  finaleOn = false;
+  finale.stop();
+  stage.audience.grooveOn = false;
+  stage.setDim(1, 0.4);
+  for (const a of actors.values()) a.calm();
+  showFinaleCtl(false);
+}
+audio.onMusicEnd = () => endFinale(0.5); // musiqa oxirigacha chalindi
+
 socket.on('game:over', async ({ ranking }) => {
   const token = ++roundToken;
+  endFinale(0.3);
   setCurrent(null);
   card.hide();
+  hideBanner();
+  throwables.clear();
   stage.setSpot(false);
-  const winner = ranking[0];
-  stage.screen.set('message', { title: winner ? `🏆 G'olib: ${winner.name}!` : "O'yin tugadi", color: '#ffd24a', size: 100, y: 105 });
-  stage.shot('podium', 1.0);
   stage.setMicVisible(false);
-  // har kimning podiumi o'rniga qarab ko'tarilib, shohsupa hosil qiladi (1-o'rin markazda, eng baland)
+  audio.preloadMusic(); // oxirgi raund boshida yuklanmagan bo'lsa (masalan, o'yin erta tugadi)
+  const winner = ranking[0];
+  const w = winner && actors.get(winner.id);
+
+  // 1) ekran qorong'ilashadi, baraban (2 s); shu orada hamma o'z shohsupasiga chiqadi
+  const t0 = performance.now();
+  stage.screen.set('message', { title: winner ? '🥁 G\'olib...' : "O'yin tugadi", color: '#ffd24a', size: 100, y: 105 });
+  stage.shot('podium', 1.0);
+  stage.setDim(0.3, 0.6);
+  if (winner) audio.drumRoll(2);
   const rides = [];
   ranking.forEach((r, i) => {
     const a = actors.get(r.id);
     if (!a) return;
     const spot = stage.rankSpot(i + 1);
-    rides.push(a.ridePodium(spot.pos, spot.height, 1.6 + i * 0.15));
+    rides.push(a.ridePodium(spot.pos, spot.height, 1.5 + i * 0.12));
   });
-  await Promise.race([Promise.all(rides), wait(4)]);
-  await wait(0.3);
+  await Promise.race([Promise.all(rides), wait(2.2)]);
+  await wait(Math.max(0, 2.05 - (performance.now() - t0) / 1000));
   if (token !== roundToken) return;
-  audio.fanfare();
-  stage.audience.applaud(5);
-  const w = winner && actors.get(winner.id);
+  stage.setDim(1, 0.35);
+  if (!winner) return;
+
+  // 2) "🏆 G'OLIB" + musiqa (fade-in 1 s, 0.8), boshqa ovozlar pasayadi
+  stage.screen.set('message', { title: `🏆 G'olib: ${winner.name}!`, color: '#ffd24a', size: 100, y: 105 });
+  banner(`🏆 G'OLIB: ${winner.name}!`, { color: '#ffd24a', seconds: 6.5 });
+  finaleOn = true;
+  showFinaleCtl(true);
+  audio.playMusic({ fadeIn: 1, vol: 0.8 }).then((ok) => {
+    if (token !== roundToken || !finaleOn) return;
+    // musiqa yuklanmasa/bloklansa — xatosiz: sahna biroz davom etib, o'zi tugaydi
+    if (!ok) { audio.fanfare(); finaleFallback = setTimeout(() => endFinale(0.3), 12000); showFinaleCtl(false); }
+  });
+  // 5) olqish effekti (agar public/sfx da bo'lsa — hozircha yo'q, o'tkazib yuboriladi)
+  const clapName = APPLAUSE_SFX.find((n) => audio.sfxBuffers.has(n));
+  if (clapName) { const h = audio.sfx(clapName, { vol: 0.8 }); setTimeout(() => h.stop(0.8), 3000); }
+
+  // 3-4) g'olib raqsga tushadi, qolganlar qarsak chaladi; konfetti, uchqunlar, prozhektorlar, tomoshabinlar ritmda
+  stage.audience.applaud(3);
+  stage.audience.grooveOn = true;
+  for (const r of ranking) {
+    const a = actors.get(r.id);
+    if (!a) continue;
+    if (a === w) continue;
+    a.setEmotion?.('happy', 4);
+    a.clap(600);
+  }
   if (w) {
+    finale.start(w);
     const pos = w.root.position.clone();
     pos.y += 1.4;
-    confetti.burst(pos, 260, 1.3);
-    setTimeout(() => confetti.burst(pos, 160, 1.6), 900);
-    w.setEmotion('happy', 6);
-    await w.dance(6);
+    confetti.burst(pos, 220, 1.3);
+    setTimeout(() => token === roundToken && confetti.burst(pos, 140, 1.6), 900);
+    w.setEmotion('happy', 600);
+    w.dance(600);
   }
 });
 
 socket.on('game:lobby', () => {
   roundToken++;
+  endFinale(1.5);
   card.hide();
   hideBanner();
   throwables.clear();
@@ -612,10 +678,17 @@ $('startBtn').addEventListener('click', () => {
 });
 
 $('restartBtn').addEventListener('click', () => {
+  endFinale(1.5);
   socket.emit('host:restart', (res) => {
     if (res && !res.ok && res.message) toast(res.message);
   });
 });
+
+$('muteMusicBtn').addEventListener('click', () => {
+  audio.toggleMusicMute();
+  showFinaleCtl(true);
+});
+$('skipFinaleBtn').addEventListener('click', () => endFinale(1.5));
 
 $('addBotBtn').addEventListener('click', () => {
   socket.emit('host:addBot', (res) => { if (res && !res.ok && res.message) toast(res.message); });

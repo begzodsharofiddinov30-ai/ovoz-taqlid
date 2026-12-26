@@ -385,6 +385,12 @@ export class Stage {
     });
   }
 
+  /** Ekranni qorong'ilatish (1 — oddiy, 0.3 — qorong'i): tone mapping ekspozitsiyasi silliq o'zgaradi. */
+  setDim(level, seconds = 0.6) {
+    const r = this.renderer, from = r.toneMappingExposure;
+    tween({ duration: seconds, group: 'dim', onUpdate: (t) => { r.toneMappingExposure = from + (level - from) * t; } });
+  }
+
   buildBeams() {
     // yuqoridan tushadigan rangli projektor nurlari (dekor) — personajlar orqasida
     this.beams = [];

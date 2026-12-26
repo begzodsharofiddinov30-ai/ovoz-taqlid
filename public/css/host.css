@@ -100,3 +100,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0820; col
 @keyframes bannerShake { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
 .board li .ic { font-size: 13px; letter-spacing: -2px; min-width: 18px; text-align: right; }
 .board li .ic .gone { opacity: .25; filter: grayscale(1); }
+
+/* ---------- final: musiqa boshqaruvi (pastda, markazda) ---------- */
+.finale-ctl { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 10; display: flex; gap: 10px; }
+.finale-ctl[hidden] { display: none; }
+.finale-ctl .btn { font-size: 14px; padding: 8px 16px; border-radius: 12px; opacity: .85; }
+.finale-ctl .btn:hover { opacity: 1; }

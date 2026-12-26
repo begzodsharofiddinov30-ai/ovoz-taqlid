@@ -58,6 +58,11 @@ app.use('/sounds', express.static(path.join(PUBLIC, 'sounds'), {
     else res.setHeader('Cache-Control', 'no-cache');
   },
 }));
+// G'olib musiqasi (~3.5 MB): uzoq muddatli kesh — fayl almashsa audio.js dagi MUSIC_URL versiyasini oshiring
+app.use('/music', express.static(path.join(PUBLIC, 'music'), {
+  index: false,
+  setHeaders: (res) => res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'),
+}));
 app.use(express.static(PUBLIC, { index: false }));
 
 // ---------------- server (HTTP yoki HTTPS) ----------------

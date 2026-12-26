@@ -591,6 +591,21 @@ export class Actor {
     if (await this.tw(id, { duration: seconds, onUpdate: () => {} })) this.toIdle(id);
   }
 
+  /** Qarsak chalish (shohsupada, g'olibga). Geometrik personaj — kichik sakrashlar. */
+  async clap(seconds = 6) {
+    if (!this.avatar) return this.celebrate(1);
+    const id = this.begin();
+    this.pose('clap', { rate: 2.3 + Math.random() * 0.6, phase: Math.random() * 3 }, { restart: true });
+    if (await this.tw(id, { duration: seconds, onUpdate: () => {} })) this.toIdle(id);
+  }
+
+  /** Raqs/qarsakni to'xtatib, tinch holatga qaytish. */
+  calm() {
+    if (this.anim === 'idle') return;
+    const id = this.begin();
+    this.toIdle(id);
+  }
+
   /** Sahnadan sakrab chiqib ketish va o'chirilish. */
   async leave() {
     const id = this.begin();
