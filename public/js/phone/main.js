@@ -92,14 +92,23 @@ function updateGraph() {
   $('v-game').classList.toggle('with-graph', show);
   if (!show) { stopGraphLoop(); return; }
   if (state.recordSeconds) graph.setSpan(state.recordSeconds);
+  graph.setMeta(state.round ? `${state.round}/${state.totalRounds}-raund` : '', state.sound ? state.sound.title : '');
   const r = graph.result;
+  // monitor bosqichi: tinglash → 3-2-1 → yozish (EKG) → tugadi (yonib o'tish)
+  let phase = 'idle';
+  if (mode === 'listen') phase = 'listen';
+  else if (local === 'countdown') { phase = 'countdown'; graph.setCountdown(countNum); }
+  else if (local === 'recording') phase = 'record';
+  else if (r) phase = 'done';
+  graph.setPhase(phase);
   const info = $('contourInfo');
-  if (mode === 'mine' && r && local !== 'recording') {
+  info.className = 'contour-info' + (phase === 'done' ? ' neon' : '');
+  if (phase === 'done') {
     info.innerHTML = `${r.kind === 'pitch' ? 'Ohang mosligi' : 'Ovoz kuchi mosligi'}: <b>${r.percent}%</b>`;
-  } else if (mode === 'listen') {
-    info.textContent = graph.ref && graph.ref.voicedCount ? "Oltin chiziq — asl ovoz ohangi" : "Kulrang ustunlar — asl ovoz kuchi (aniq ohang yo'q)";
-  } else if (mode === 'mine' && (local === 'recording' || local === 'countdown')) {
-    info.textContent = 'Chiziqni oltin chiziq ustiga olib boring!';
+  } else if (phase === 'listen') {
+    info.textContent = graph.ref && graph.ref.voicedCount ? "Moviy yo'lak — asl ovoz ohangi" : "Moviy to'lqin — asl ovoz kuchi (aniq ohang yo'q)";
+  } else if (phase === 'record' || phase === 'countdown') {
+    info.textContent = "Pushti chiziqni moviy yo'lakdan olib boring!";
   } else info.textContent = '';
   startGraphLoop();
 }
@@ -120,7 +129,7 @@ function startGraphLoop() {
   if (graphRaf || document.visibilityState !== 'visible' || $('contourWrap').hidden) return;
   const loop = () => {
     graph.setCursor(cursorTime());
-    graph.drawCursor();
+    graph.frame(performance.now());
     graphRaf = requestAnimationFrame(loop);
   };
   graphRaf = requestAnimationFrame(loop);

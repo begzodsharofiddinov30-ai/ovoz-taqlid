@@ -117,25 +117,15 @@ form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
 .me-icons { font-size: 15px; letter-spacing: -2px; }
 @keyframes prankPulse { 50% { transform: scale(1.03); } }
 
-/* ---------- ohang chizig'i (yuqori ~40%) ---------- */
+/* ---------- ohang chizig'i: neon monitor + EKG (yuqori ~45%) ---------- */
 .contour-wrap { width: 100%; display: flex; flex-direction: column; gap: 4px; }
 .contour-wrap[hidden] { display: none; }
-.contour-box { position: relative; width: 100%; height: 38vh; min-height: 190px; max-height: 420px; border-radius: 16px; overflow: hidden;
-  background: #0d0820; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.contour-box { position: relative; width: 100%; height: 45vh; min-height: 210px; max-height: 460px; }
 .contour-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.contour-box .c-oct { position: absolute; top: 6px; right: 8px; font-size: 12px; font-weight: 800; padding: 2px 7px; border-radius: 8px;
-  background: rgba(61,224,255,.18); color: #3de0ff; }
-.contour-box .c-hint { position: absolute; left: 0; top: 0; font-size: 13px; font-weight: 900; padding: 2px 7px; border-radius: 8px;
-  pointer-events: none; white-space: nowrap; background: rgba(0,0,0,.55); will-change: transform; }
-.contour-box .c-hint.up { color: #ffd23d; }
-.contour-box .c-hint.down { color: #3de0ff; }
-.contour-box .c-oct[hidden], .contour-box .c-hint[hidden] { display: none; }
-.contour-box .c-legend { position: absolute; left: 8px; bottom: 4px; font-size: 10px; opacity: .55; display: flex; align-items: center; gap: 4px; }
-.contour-box .c-legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-left: 6px; }
-.contour-box .c-legend .l-ref { background: rgba(255,210,61,.7); }
-.contour-box .c-legend .l-user { background: #ff4fd8; }
-.contour-info { font-size: 14px; text-align: center; opacity: .85; min-height: 18px; }
-.contour-info b { color: #ffd23d; font-size: 18px; }
+.contour-info { font-size: 14px; text-align: center; opacity: .85; min-height: 20px; }
+.contour-info.neon { opacity: 1; font-size: 17px; font-weight: 900; color: #ffd6ea;
+  text-shadow: 0 0 6px #ff4fa3, 0 0 14px #ff4fa3; }
+.contour-info.neon b { color: #3dffb0; font-size: 22px; text-shadow: 0 0 8px #3dffb0, 0 0 18px #3de0ff; }
 
 /* grafik ko'ringanda pastki qism ixchamroq */
 #v-game.with-graph { gap: 8px; }
@@ -144,7 +134,7 @@ form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
 #v-game.with-graph h2 { font-size: 20px; margin: 2px 0; }
 #v-game.with-graph .sound-title { font-size: 19px; }
 #v-game.with-graph .rec-btn { width: 150px; height: 150px; margin: 6px 0; font-size: 24px; }
-#v-game.with-graph .count { font-size: 96px; margin: 8px 0; }
+#v-game.with-graph .count { display: none; } /* 3-2-1 monitor ichida katta neon raqam bo'lib chiqadi */
 #v-game.with-graph .timer { font-size: 32px; }
 #v-game.with-graph .game-box { gap: 8px; }
 #v-game.with-graph .score-big { font-size: 64px; }
