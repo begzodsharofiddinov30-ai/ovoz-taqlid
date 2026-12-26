@@ -311,7 +311,7 @@ class Room {
       totalRounds: this.totalRounds,
       sound: this.sound,
       recordSeconds: this.recordSeconds,
-      listenTimes: G.listenTimes,
+      listenTimes: this.sound.duration > G.longSoundSeconds ? 1 : G.listenTimes, // uzun ovoz — 1 marta
       turnOrder: this.turnOrder,
     });
     this.broadcastState();

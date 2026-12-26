@@ -40,8 +40,10 @@ module.exports = {
     maxPlayers: 4,
     minPlayers: 2,
     defaultRounds: 5,
-    maxRounds: 30,             // amalda ovozlar soni bilan cheklanadi
+    maxRounds: 18,             // amalda ovozlar soni bilan ham cheklanadi
     listenTimes: 2,            // asl ovoz necha marta qo'yiladi
+    longSoundSeconds: 5,       // bundan uzun ovoz faqat 1 marta qo'yiladi
+    soundsVersion: 3,          // ovozlar to'plami versiyasi (URL'dagi ?v= — brauzer keshi uchun)
     countdownSeconds: 3,       // 3-2-1 sanog'i
     // Yozish vaqti har ovozga moslanadi: uzunlik + recordPadSeconds,
     // [minRecordSeconds, maxRecordSeconds] oralig'ida.

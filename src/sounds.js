@@ -97,7 +97,7 @@ function readUserSounds() {
       id,
       title: String(item.title || id),
       file,
-      url: '/sounds/' + encodeURIComponent(file) + '?v=' + fileInfo(path.join(SOUNDS_DIR, file)).version,
+      url: '/sounds/' + encodeURIComponent(file) + `?v=${config.game.soundsVersion}-` + fileInfo(path.join(SOUNDS_DIR, file)).version,
       start: s0,
       end: s1,
       duration: duration > 0 ? Math.round(duration * 100) / 100 : null, // null => host yuborgan asl ovozdan olinadi
@@ -129,7 +129,13 @@ function checkSounds() {
   } else {
     console.log("   Ovozlar:         yaroqli ovoz yo'q → TEST REJIMI (5 ta sun'iy ovoz)");
   }
-  return { total, valid: ok.length };
+  // sounds.json'da yo'q ortiqcha audio fayllar (eski ovozlar qolib ketmasin)
+  const listed = new Set(ok.map((x) => x.file));
+  let extra = [];
+  try { extra = fs.readdirSync(SOUNDS_DIR).filter((f) => SUPPORTED.includes(path.extname(f).toLowerCase()) && !listed.has(f)); } catch {}
+  if (extra.length) console.warn(`   ⚠️  public/sounds/ da sounds.json'da yo'q ${extra.length} ta ortiqcha audio: ${extra.join(', ')}`);
+  else console.log("   Ortiqcha audio:  yo'q");
+  return { total, valid: ok.length, extra };
 }
 
 /** Lobbida tanlash mumkin bo'lgan raundlar soni (ovozlar soni bilan cheklanadi). */

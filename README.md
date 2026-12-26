@@ -37,8 +37,8 @@ ovoz-taqlid/
     │   ├── LITSENZIYA.txt    # manba va litsenziya (CC0) — «Mualliflar» shu yerdan olinadi
     │   └── thumbs/personaj_N.png             # telefon uchun 256×256 rasmlar
     ├── sounds/
-    │   ├── sounds.json       # OVOZLAR RO'YXATI (17 ta ovoz; bo'sh bo'lsa → test rejimi)
-    │   ├── ovoz_01.mp3 … ovoz_17.mp3
+    │   ├── sounds.json       # OVOZLAR RO'YXATI (18 ta anime ovozi; bo'sh bo'lsa → test rejimi)
+    │   ├── ovoz_50.mp3 … ovoz_67.mp3
     │   └── sounds.example.json
     └── js/
         ├── common/
@@ -186,7 +186,7 @@ Botlar o'z navbatida o'zi «yozadi»: monitorda mikrofonga chiqadi, og'zi ovozga
 
 ## 🔊 Ovoz qo'shish
 
-Hozir `public/sounds/` da **17 ta haqiqiy ovoz** bor (`ovoz_01.mp3` … `ovoz_17.mp3`), shuning uchun test rejimi o'chiq. Agar `sounds.json` bo'sh (`[]`) bo'lsa yoki undagi birorta fayl ham topilmasa, o'yin avtomatik **TEST REJIMIGA** o'tadi: 5 ta sun'iy ovoz, monitorda «TEST REJIMI» belgisi.
+Hozir `public/sounds/` da **18 ta mashhur anime ovozi** bor (`ovoz_50.mp3` … `ovoz_67.mp3`), shuning uchun test rejimi o'chiq. 5 soniyadan uzun ovozlar monitorda 1 marta, qolganlari 2 marta qo'yiladi; raundlar soni eng ko'pi 18 ta, bir o'yinda ovoz takrorlanmaydi. Agar `sounds.json` bo'sh (`[]`) bo'lsa yoki undagi birorta fayl ham topilmasa, o'yin avtomatik **TEST REJIMIGA** o'tadi: 5 ta sun'iy ovoz, monitorda «TEST REJIMI» belgisi.
 
 Haqiqiy ovoz qo'shish uchun **kodni o'zgartirish shart emas**:
 
@@ -212,7 +212,7 @@ Haqiqiy ovoz qo'shish uchun **kodni o'zgartirish shart emas**:
 - Ro'yxatda kamida bitta yaroqli ovoz bo'lsa, test ovozlari avtomatik ishlatilmaydi.
 - Har o'yinda ovozlar tasodifiy tanlanadi va bir o'yinda takrorlanmaydi. Ovozlar raundlar sonidan kam bo'lsa, raundlar soni ovozlar soniga tushiriladi.
 - Ro'yxat har o'yin boshida qayta o'qiladi — serverni qayta ishga tushirish shart emas. Server ishga tushganda `sounds.json` dagi fayllar tekshiriladi va topilmaganlari logga yoziladi.
-- Kesh: audio URL'iga fayl mazmunidan olingan versiya qo'shiladi (`ovoz_01.mp3?v=…`), `sounds.json` keshlanmaydi — fayl almashsa, brauzer eski ovozni ishlatmaydi.
+- Kesh: audio URL'iga fayl mazmunidan olingan versiya qo'shiladi (`ovoz_50.mp3?v=3-…`: to'plam versiyasi `game.soundsVersion` + fayl xeshi), `sounds.json` keshlanmaydi — fayl almashsa, brauzer eski ovozni ishlatmaydi.
 - Yaxshi baholanishi uchun parchalar **1–8 soniya** bo'lsin: yozish vaqti eng ko'pi 10 s (8 + 2). Uzunroq ovozdan ko'pi bilan 12 soniya ishlatiladi.
 - Baholashda uzunlik farqi asl ovozning **haqiqiy** uzunligi (boshi/oxiridagi jimliksiz) bilan solishtiriladi.
 - Ovozlarni tekshirish: `npm run analyze:sounds` — har bir ovozni baholash moduli bilan tahlil qiladi (uzunlik, yozish vaqti, ohang va balandlik konturlari, o'zaro o'xshashlik jadvali). MP3 dekodlash uchun macOS'da o'rnatilgan `afconvert` yoki `ffmpeg` kerak (faqat shu skript uchun).

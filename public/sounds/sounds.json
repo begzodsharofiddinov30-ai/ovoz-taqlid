@@ -1,104 +1,128 @@
 [
   {
-    "id": "ovoz_01",
-    "title": "Ovoz 1",
-    "file": "ovoz_01.mp3",
-    "duration": 2
+    "id": "ovoz_50",
+    "title": "Bankai!",
+    "file": "ovoz_50.mp3",
+    "duration": 1.6,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_02",
-    "title": "Uwu",
-    "file": "ovoz_02.mp3",
-    "duration": 0.8
+    "id": "ovoz_51",
+    "title": "Kamehameha!",
+    "file": "ovoz_51.mp3",
+    "duration": 6.6,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_03",
-    "title": "Ovoz 3",
-    "file": "ovoz_03.mp3",
-    "duration": 1.2
+    "id": "ovoz_52",
+    "title": "Omae wa mou shindeiru… NANI?!",
+    "file": "ovoz_52.mp3",
+    "duration": 8.5,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_04",
-    "title": "Ovoz 4",
-    "file": "ovoz_04.mp3",
-    "duration": 3.9
+    "id": "ovoz_53",
+    "title": "Rasengan!",
+    "file": "ovoz_53.mp3",
+    "duration": 1.0,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_05",
-    "title": "Ovoz 5",
-    "file": "ovoz_05.mp3",
-    "duration": 0.7
+    "id": "ovoz_54",
+    "title": "Dattebayo!",
+    "file": "ovoz_54.mp3",
+    "duration": 1.4,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_06",
-    "title": "Ovoz 6",
-    "file": "ovoz_06.mp3",
-    "duration": 5.4
+    "id": "ovoz_55",
+    "title": "Za Warudo!",
+    "file": "ovoz_55.mp3",
+    "duration": 4.4,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_07",
-    "title": "Ovoz 7",
-    "file": "ovoz_07.mp3",
-    "duration": 3.2
+    "id": "ovoz_56",
+    "title": "Ora ora ora!",
+    "file": "ovoz_56.mp3",
+    "duration": 2.6,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_08",
-    "title": "Ovoz 8",
-    "file": "ovoz_08.mp3",
-    "duration": 2
+    "id": "ovoz_57",
+    "title": "Muda muda muda!",
+    "file": "ovoz_57.mp3",
+    "duration": 5.0,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_09",
-    "title": "Ovoz 9",
-    "file": "ovoz_09.mp3",
-    "duration": 5.5
+    "id": "ovoz_58",
+    "title": "Yare yare daze",
+    "file": "ovoz_58.mp3",
+    "duration": 1.2,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_10",
-    "title": "Ovoz 10",
-    "file": "ovoz_10.mp3",
-    "duration": 3.8
+    "id": "ovoz_59",
+    "title": "Plus Ultra!",
+    "file": "ovoz_59.mp3",
+    "duration": 3.1,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_11",
-    "title": "Ovoz 11",
-    "file": "ovoz_11.mp3",
-    "duration": 7.5
+    "id": "ovoz_60",
+    "title": "Tatakae!",
+    "file": "ovoz_60.mp3",
+    "duration": 1.5,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_12",
-    "title": "Ovoz 12",
-    "file": "ovoz_12.mp3",
-    "duration": 1.9
+    "id": "ovoz_61",
+    "title": "Shinzou wo sasageyo!",
+    "file": "ovoz_61.mp3",
+    "duration": 2.7,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_13",
-    "title": "Suuu (Ronaldo)",
-    "file": "ovoz_13.mp3",
-    "duration": 1.6
+    "id": "ovoz_62",
+    "title": "Gomu Gomu no Pistol!",
+    "file": "ovoz_62.mp3",
+    "duration": 4.9,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_14",
-    "title": "Ovoz 14",
-    "file": "ovoz_14.mp3",
-    "duration": 1.6
+    "id": "ovoz_63",
+    "title": "Ara ara~",
+    "file": "ovoz_63.mp3",
+    "duration": 1.3,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_15",
-    "title": "Ovoz 15",
-    "file": "ovoz_15.mp3",
-    "duration": 0.7
+    "id": "ovoz_64",
+    "title": "Sugoi sugoi!",
+    "file": "ovoz_64.mp3",
+    "duration": 2.9,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_16",
-    "title": "Ovoz 16",
-    "file": "ovoz_16.mp3",
-    "duration": 5.1
+    "id": "ovoz_65",
+    "title": "Domain Expansion!",
+    "file": "ovoz_65.mp3",
+    "duration": 4.0,
+    "category": "Anime"
   },
   {
-    "id": "ovoz_17",
-    "title": "Ovoz 17",
-    "file": "ovoz_17.mp3",
-    "duration": 3.9
+    "id": "ovoz_66",
+    "title": "Chidori!",
+    "file": "ovoz_66.mp3",
+    "duration": 4.4,
+    "category": "Anime"
+  },
+  {
+    "id": "ovoz_67",
+    "title": "Final Flash!",
+    "file": "ovoz_67.mp3",
+    "duration": 6.3,
+    "category": "Anime"
   }
 ]
