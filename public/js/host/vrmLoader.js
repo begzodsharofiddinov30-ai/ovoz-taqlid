@@ -12,6 +12,9 @@ const SCALE = 1.05;
 const EST_BYTES = 15 * 1024 * 1024; // hajm noma'lum bo'lsa — taxminiy
 /** MToon materiallari rangini sahna yorug'ligiga moslash (1 — o'zgarishsiz). */
 const MTOON_EXPOSURE = 0.62;
+/** Rim-light (kontur yorug'ligi) rangi va kuchi. */
+const RIM_COLOR = '#9fe9ff';
+const RIM_STRENGTH = 0.45;
 
 const loader = new GLTFLoader();
 loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -95,6 +98,13 @@ export function loadCharacter(id) {
         if (m.isMToonMaterial) {
           m.color.multiplyScalar(MTOON_EXPOSURE);
           if (m.shadeColorFactor) m.shadeColorFactor.multiplyScalar(MTOON_EXPOSURE);
+          // yengil rim-light: kontur bo'ylab och-moviy yorug'lik — personaj fondan ajralib turadi
+          if (m.parametricRimColorFactor) {
+            m.parametricRimColorFactor.set(RIM_COLOR).multiplyScalar(RIM_STRENGTH);
+            m.parametricRimFresnelPowerFactor = 3.2;
+            m.parametricRimLiftFactor = 0.05;
+            m.rimLightingMixFactor = 1;
+          }
         }
       }
     });
@@ -109,6 +119,7 @@ export function loadCharacter(id) {
 
     e.vrm = vrm;
     e.object = object;
+    e.height = h * SCALE; // sahnadagi bo'yi (karta va mikrofon balandligi uchun)
     e.status = 'ready';
     e.total = e.total || e.loaded;
     const mb = ((e.total || e.loaded) / 1048576).toFixed(1);

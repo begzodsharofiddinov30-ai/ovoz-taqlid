@@ -7,11 +7,23 @@ import { toMono, resample, floatToInt16, peaks, ANALYSIS_RATE } from '../common/
 
 const MAX_SECONDS = 12; // config.scoring.maxReferenceSeconds bilan mos
 
+/** Effekt ovozlari (public/sfx, Mixkit) — faqat hostda, o'yin boshida oldindan yuklanadi. */
+export const SFX = [
+  'tomoshabin_kulgisi', 'katta_olomon_kulgisi', 'erkaklar_kulgisi', 'olomon_buu',
+  'pomidor_shalop_1', 'pomidor_shalop_2', 'trombon_muvaffaqiyatsiz', 'pianino_muvaffaqiyatsiz',
+];
+const SFX_VERSION = 1;
+
+/** Pakostlik effektlari (server src/room.js PRANK_EFFECTS bilan bir xil). */
+export const PRANK_EFFECT_NAMES = { chipmunk: 'Sincap', robot: 'Robot', giant: 'Gigant', cave: "G'or" };
+
 export class HostAudio {
   constructor() {
     this.ctx = null;
     this.cache = new Map();
     this.current = null;
+    this.sfxBuffers = new Map();
+    this.sfxLoading = null;
   }
 
   /** Foydalanuvchi bosgandan keyin chaqiriladi (brauzer autoplay cheklovi). */
@@ -22,8 +34,125 @@ export class HostAudio {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.9;
       this.master.connect(this.ctx.destination);
+      // sahnadagi ekvalayzer uchun: ijro etilayotgan ovoz spektri
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 128;
+      this.analyser.smoothingTimeConstant = 0.6;
+      this.master.connect(this.analyser);
+      this.freq = new Uint8Array(this.analyser.frequencyBinCount);
+      this.spec = new Float32Array(24);
     }
     if (this.ctx.state === 'suspended') await this.ctx.resume();
+    this.preloadSfx(); // fonda — birinchi kulgi/shalop kechikmasin
+  }
+
+  /** Barcha effekt ovozlarini yuklab, dekodlab qo'yish (bir marta). */
+  preloadSfx() {
+    if (this.sfxLoading || !this.ctx) return this.sfxLoading;
+    this.sfxLoading = Promise.all(SFX.map(async (name) => {
+      try {
+        const res = await fetch(`/sfx/${name}.mp3?v=${SFX_VERSION}`);
+        if (!res.ok) throw new Error(String(res.status));
+        const arr = await res.arrayBuffer();
+        const buf = await new Promise((resolve, reject) => {
+          const p = this.ctx.decodeAudioData(arr, resolve, reject);
+          if (p && p.then) p.then(resolve, reject);
+        });
+        this.sfxBuffers.set(name, buf);
+      } catch (err) {
+        console.warn(`[sfx] ${name} yuklanmadi:`, err.message || err);
+      }
+    }));
+    return this.sfxLoading;
+  }
+
+  /**
+   * Effekt ovozini chalish. Qaytaradi: { stop(fadeSeconds) } — kulgini sahna tugaganda so'ndirish uchun.
+   * Ekvalayzerga ta'sir qilmaydi (analyser'ni chetlab o'tadi).
+   */
+  sfx(name, { vol = 0.8, delay = 0, rate = 1 } = {}) {
+    const buf = this.sfxBuffers.get(name);
+    if (!this.ctx || !buf) return { stop() {} };
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(this.ctx.destination);
+    const t = this.ctx.currentTime + delay;
+    src.start(t);
+    return {
+      stop: (fade = 0.6) => {
+        const now = this.ctx.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(g.gain.value, now);
+        g.gain.linearRampToValueAtTime(0.0001, now + fade);
+        try { src.stop(now + fade + 0.05); } catch { /* */ }
+      },
+    };
+  }
+
+  /**
+   * Pakostlik effekti zanjiri: input → ... → output. Qaytaradi { input, output, rate, tail }.
+   *  chipmunk — ohang +7 yarim ton va tezroq; giant — −8 yarim ton va sekinroq;
+   *  robot — ring modulation + distortion; cave — kuchli aks-sado va reverb.
+   */
+  prankChain(effect) {
+    const ctx = this.ctx;
+    const input = ctx.createGain();
+    const output = ctx.createGain();
+    let rate = 1, tail = 0;
+    if (effect === 'chipmunk') {
+      rate = Math.pow(2, 7 / 12);
+      input.connect(output);
+    } else if (effect === 'giant') {
+      rate = Math.pow(2, -8 / 12);
+      // past chastotalarni biroz ko'tarish — "katta" ovoz
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowshelf'; low.frequency.value = 250; low.gain.value = 6;
+      input.connect(low).connect(output);
+    } else if (effect === 'robot') {
+      const ring = ctx.createGain();
+      ring.gain.value = 0;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 55;
+      osc.connect(ring.gain);
+      osc.start();
+      const shaper = ctx.createWaveShaper();
+      const n = 1024, curve = new Float32Array(n), k = 12;
+      for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x)); }
+      shaper.curve = curve;
+      const post = ctx.createGain();
+      post.gain.value = 0.55;
+      input.connect(ring).connect(shaper).connect(post).connect(output);
+      output._stop = () => { try { osc.stop(); } catch { /* */ } };
+    } else if (effect === 'cave') {
+      tail = 2.4;
+      const conv = ctx.createConvolver();
+      const len = Math.floor(ctx.sampleRate * 2.6);
+      const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+      }
+      conv.buffer = ir;
+      const delay = ctx.createDelay(1);
+      delay.delayTime.value = 0.32;
+      const fb = ctx.createGain();
+      fb.gain.value = 0.5;
+      const dry = ctx.createGain(); dry.gain.value = 0.55;
+      const wet = ctx.createGain(); wet.gain.value = 0.9;
+      input.connect(dry).connect(output);
+      input.connect(delay);
+      delay.connect(fb).connect(delay);
+      delay.connect(conv);
+      input.connect(conv);
+      conv.connect(wet).connect(output);
+    } else {
+      input.connect(output);
+    }
+    return { input, output, rate, tail };
   }
 
   /**
@@ -75,6 +204,19 @@ export class HostAudio {
     return item;
   }
 
+  /** Ovoz (asl yoki yozuv) ijro etilayotgan bo'lsa — 24 ta chastota polosasi 0..1, aks holda null. */
+  spectrum() {
+    if (!this.analyser || !this.playing) return null;
+    this.analyser.getByteFrequencyData(this.freq);
+    const n = this.spec.length;
+    for (let i = 0; i < n; i++) {
+      // past chastotalarga ko'proq polosa (nutq/ovoz asosan shu yerda)
+      const k = Math.min(this.freq.length - 1, Math.floor(Math.pow(i / n, 1.6) * this.freq.length * 0.8) + 1);
+      this.spec[i] = this.freq[k] / 255;
+    }
+    return this.spec;
+  }
+
   /** Bir marta ijro etish. onProgress(0..1) har kadrda. */
   play(item, onProgress) {
     return new Promise((resolve) => {
@@ -88,8 +230,9 @@ export class HostAudio {
         onProgress && onProgress(p);
         if (p < 1) raf = requestAnimationFrame(tick);
       };
-      src.onended = () => { cancelAnimationFrame(raf); onProgress && onProgress(1); resolve(); };
+      src.onended = () => { cancelAnimationFrame(raf); this.playing = false; onProgress && onProgress(1); resolve(); };
       this.current = src;
+      this.playing = true;
       src.start();
       tick();
     });
@@ -99,7 +242,7 @@ export class HostAudio {
    * O'yinchi yozuvini eshittirish (Int16 PCM). Ovoz balandligi normallashtiriladi,
    * onLevel(0..1) — personaj og'zini harakatlantirish uchun.
    */
-  playPcm(pcmBuffer, sampleRate, onLevel) {
+  playPcm(pcmBuffer, sampleRate, onLevel, effect = null) {
     return new Promise((resolve) => {
       if (!this.ctx) return resolve();
       const i16 = new Int16Array(pcmBuffer);
@@ -116,7 +259,15 @@ export class HostAudio {
       const an = this.ctx.createAnalyser();
       an.fftSize = 512;
       const data = new Float32Array(an.fftSize);
-      src.connect(an);
+      // pakostlik bo'lsa — yozuv buzilgan holda (effekt zanjiri orqali) ijro etiladi
+      const chain = effect ? this.prankChain(effect) : null;
+      if (chain) {
+        src.playbackRate.value = chain.rate;
+        src.connect(chain.input);
+        chain.output.connect(an);
+      } else {
+        src.connect(an);
+      }
       an.connect(this.master);
       let raf;
       const tick = () => {
@@ -126,8 +277,17 @@ export class HostAudio {
         onLevel && onLevel(Math.min(1, Math.sqrt(s / data.length) * 4));
         raf = requestAnimationFrame(tick);
       };
-      src.onended = () => { cancelAnimationFrame(raf); onLevel && onLevel(0); resolve(); };
+      const finish = () => {
+        cancelAnimationFrame(raf);
+        this.playing = false;
+        onLevel && onLevel(0);
+        if (chain && chain.output._stop) chain.output._stop();
+        resolve();
+      };
+      // g'or effektida aks-sado so'nguncha kutiladi
+      src.onended = () => (chain && chain.tail ? setTimeout(finish, chain.tail * 1000) : finish());
       this.current = src;
+      this.playing = true;
       src.start();
       tick();
     });
@@ -136,6 +296,7 @@ export class HostAudio {
   stop() {
     try { this.current && this.current.stop(); } catch { /* allaqachon to'xtagan */ }
     this.current = null;
+    this.playing = false;
   }
 
   // ---------- kichik effektlar ----------

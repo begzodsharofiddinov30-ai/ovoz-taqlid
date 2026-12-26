@@ -108,7 +108,65 @@ function updateHeader() {
   $('meDot').style.background = getCharacterMeta(me.character).color;
   $('meName').textContent = me.name;
   $('meScore').textContent = p ? p.total : 0;
+  // 😈 — kartam bor, 🛡 — qalqonim bor (o'yin davomida)
+  const inGame = state && state.phase !== 'lobby';
+  $('meIcons').textContent = p && inGame ? `${p.card ? '😈' : ''}${p.shield ? '🛡' : ''}` : '';
 }
+
+// ---------------- 😈 pakostlik kartasi ----------------
+let prankConfirm = false;   // "Ishonchingiz komilmi?" ochiqmi
+let prankTurnId = null;     // tasdiqlash qaysi navbat uchun ochilgan
+let prankSending = false;
+
+function renderPrank() {
+  const bar = $('prankBar');
+  const meP = state && me && state.players.find((x) => x.id === me.playerId);
+  const target = state && state.players.find((x) => x.id === state.currentId);
+  const othersTurn = state && state.phase === 'turn' && target && target.id !== me.playerId;
+  if (!meP || !othersTurn) { bar.hidden = true; prankConfirm = false; return; }
+  if (prankTurnId !== state.currentId) { prankConfirm = false; prankTurnId = state.currentId; }
+  bar.hidden = false;
+  const btn = $('prankBtn');
+  const note = $('prankNote');
+  // karta ishlatilgan — tugma yo'q, faqat yozuv
+  if (!meP.card) {
+    btn.hidden = true; $('prankConfirm').hidden = true;
+    note.hidden = false; note.textContent = '😈 Kartang ishlatildi';
+    return;
+  }
+  note.hidden = true;
+  let reason = '';
+  if (state.round >= state.totalRounds) reason = 'Oxirgi raundda karta ishlamaydi';
+  else if (target.protected) reason = '🛡 Himoyalangan';
+  else if (state.prankActive) reason = "Bu navbatda pakostlik bo'ldi";
+  else if (!state.prankOpen) reason = "Kech qoldingiz — u yozib bo'ldi";
+  const can = !reason && !prankSending;
+  if (!can) prankConfirm = false;
+  btn.hidden = prankConfirm;
+  btn.disabled = !can;
+  $('prankSub').textContent = reason || `→ ${target.name}ning bali 0 bo'ladi`;
+  $('prankConfirm').hidden = !prankConfirm;
+}
+
+$('prankBtn').addEventListener('click', () => {
+  prankConfirm = true;
+  vibrate(20);
+  renderPrank();
+});
+$('prankNo').addEventListener('click', () => { prankConfirm = false; renderPrank(); });
+$('prankYes').addEventListener('click', async () => {
+  if (prankSending) return;
+  prankSending = true;
+  prankConfirm = false;
+  renderPrank();
+  const r = await emitAck('player:prank', {});
+  prankSending = false;
+  if (r.ok) {
+    vibrate([40, 40, 120]);
+    toast(r.reflected ? "🛡 Qalqon! Pakostligingiz o'zingizga qaytdi — keyingi navbatingiz 0 ball" : '😈 Pakostlik qilindi! Monitorga qarang', 4000);
+  } else if (r.message) toast(r.message);
+  renderPrank();
+});
 
 // ---------------- kirish oqimi ----------------
 async function enter() {
@@ -256,6 +314,7 @@ $('micBtn').addEventListener('click', async () => {
 function render() {
   if (!joined || !state || closed) return;
   updateHeader();
+  renderPrank();
   const meId = me.playerId;
 
   if (state.phase === 'lobby') {
@@ -298,7 +357,7 @@ function render() {
         <div class="big-emoji">🔊</div>
         <h2>Monitorga quloq soling!</h2>
         <div class="sound-title">${esc(state.sound ? state.sound.title : '')}</div>
-        <p class="muted">Asl ovoz ${2} marta qo'yiladi. Keyin navbat bilan takrorlaysiz.</p>`;
+        <p class="muted">Asl ovozni diqqat bilan tinglang. Keyin navbat bilan takrorlaysiz.</p>`;
       break;
 
     case 'turn':
@@ -330,7 +389,10 @@ function render() {
         box.innerHTML = `<div class="stage-title">${roundTxt}</div>
           <h2>${esc(r ? r.name : '')}</h2>
           <div class="score-big" style="color:${scoreColor(r ? r.score : 0)}">${r ? r.score : 0}</div>
-          <p class="muted">ball</p>${upcomingHtml()}`;
+          <p class="muted">ball</p>
+          ${r && r.pranked ? '<div class="pranked-msg">😈 Pakostlik!</div>' : ''}
+          ${r && r.reflected ? '<div class="pranked-msg">🛡 Qalqon qaytargan pakostlik</div>' : ''}
+          ${upcomingHtml()}`;
       }
       break;
     }
@@ -381,9 +443,14 @@ function myScoreHtml(r) {
   else if (r.reason === 'quiet') label = '🔉 Juda past ovoz — balandroq gapiring';
   const d = r.details || {};
   const cell = (k, v) => (v === null || v === undefined ? '' : `<div><span>${k}</span>${v}%</div>`);
+  if (r.pranked) label = '😈 Pakostlik — 0 ball';
+  else if (r.reflected) label = '🛡 Pakostligingiz qaytdi — 0 ball';
+  const extra = (r.pranked ? '<div class="pranked-msg">😈 Senga pakostlik qilishdi!</div>' : '') +
+    (r.reflected ? '<div class="pranked-msg">🛡 Qalqon pakostligingizni o\'zingizga qaytardi!</div>' : '') +
+    (r.shieldGained ? '<div class="pranked-msg" style="color:#3de0ff">🛡 Qalqon oldingiz! Keyingi pakostlik qaytariladi</div>' : '');
   return `<div class="stage-title">Sizning balingiz</div>
     <div class="score-big" style="color:${scoreColor(r.score)}">${r.score}</div>
-    <h2>${label}</h2>
+    <h2>${label}</h2>${extra}
     <div class="details">${cell('Ohang', d.pitch)}${cell('Ovoz kuchi', d.energy)}${cell('Ritm', d.rhythm)}${cell('Tembr', d.timbre)}</div>`;
 }
 

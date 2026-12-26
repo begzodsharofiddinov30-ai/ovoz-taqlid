@@ -7,12 +7,23 @@ import { Confetti } from './confetti.js';
 import { HostAudio } from './audio.js';
 import { updateTweens, wait } from './tween.js';
 import { preloadAll, onProgress } from './vrmLoader.js';
+import { PlayerCard } from './playerCard.js';
+import { Throwables } from './throwables.js';
+import * as THREE from 'three';
+import { getCharacterMeta } from '../common/characterMeta.js';
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const params = new URLSearchParams(location.search);
+// ?quality=high|mid|low — sifatni qo'lda tanlash (berilmasa FPS'ga qarab avtomatik)
+const QUALITY_PARAM = { high: 0, mid: 1, low: 2 }[params.get('quality')];
 
-const stage = new Stage($('scene'));
+const stage = new Stage($('scene'), { quality: QUALITY_PARAM });
 const confetti = new Confetti(stage.scene);
 const audio = new HostAudio();
+const card = new PlayerCard(stage.overlay); // bloom'dan keyin chiziladi
+const throwables = new Throwables(stage.scene); // izza: pomidor, tuxum, karam, banan
+stage.spectrum = () => audio.spectrum();
 const actors = new Map(); // playerId -> Actor
 const socket = io({ autoConnect: false, transports: ['websocket', 'polling'] });
 
@@ -26,6 +37,8 @@ stage.onUpdate((dt, t, rawDt) => {
   updateTweens(rawDt);
   confetti.update(dt);
   for (const a of actors.values()) a.update(dt, t);
+  card.update(stage.camera, performance.now());
+  throwables.update(dt, stage.camera);
 });
 
 stage.screen.set('message', { title: '🎤 Ovoz taqlid', sub: 'Boshlash uchun ekranni bosing' });
@@ -48,7 +61,7 @@ preloadAll();
 fetch('/models/LITSENZIYA.txt').then((r) => (r.ok ? r.text() : Promise.reject())).then((txt) => {
   const author = ((txt.match(/^Muallif:\s*(.+)$/m) || [])[1] || '').replace(/\s*\(.*?\)\s*$/, '').trim();
   const lic = ((txt.match(/^Litsenziya:\s*(\S+)/m) || [])[1] || '').trim();
-  if (author) $('credits').textContent = `Mualliflar · 3D personajlar: ${author}${lic ? ` (${lic})` : ''}`;
+  if (author) $('credits').textContent = `Mualliflar · 3D personajlar: ${author}${lic ? ` (${lic})` : ''} · Effekt ovozlari: Mixkit`;
 }).catch(() => { /* standart matn qoladi */ });
 
 // ---------------- UI yordamchilari ----------------
@@ -81,6 +94,51 @@ function updatePanel() {
   if (state.roundLimit && sel.options.length !== state.roundLimit) fillRounds(state.roundLimit);
   if (document.activeElement !== sel && Number(sel.value) !== state.totalRounds && (lobby || over)) sel.value = String(state.totalRounds);
   $('modeBadge').hidden = !(state.mode === 'test' && !lobby);
+  // o'yin boshlangach xona kodi kartasi kichrayib burchakka o'tadi
+  $('hud').classList.toggle('mini', !lobby);
+}
+
+// ---------------- katta yozuv (IZZA / PAKOSTLIK / QAYTARILDI) ----------------
+let bannerTimer = null;
+function banner(text, { sub = '', color = '#ff4fa3', seconds = 3, shake = false } = {}) {
+  const el = $('banner');
+  clearTimeout(bannerTimer);
+  $('bannerText').textContent = text;
+  $('bannerSub').textContent = sub;
+  el.style.setProperty('--bc', color);
+  el.hidden = false;
+  el.className = 'banner';
+  void el.offsetWidth; // animatsiyani qayta boshlash
+  el.className = 'banner show' + (shake ? ' shake' : '');
+  bannerTimer = setTimeout(() => {
+    el.className = 'banner hide';
+    bannerTimer = setTimeout(() => { el.hidden = true; }, 380);
+  }, seconds * 1000);
+}
+function hideBanner() { clearTimeout(bannerTimer); $('banner').hidden = true; }
+
+// ---------------- reyting jadvali (pastki o'ng burchak) ----------------
+let boardDelta = null; // raund natijalari: {playerId: +ball}
+function renderBoard() {
+  const el = $('board');
+  if (!state || !state.players.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const rows = state.players.slice().sort((a, b) => b.total - a.total);
+  $('boardRows').innerHTML = rows.map((p, i) => {
+    const meta = getCharacterMeta(p.character);
+    const d = boardDelta && boardDelta[p.id] !== undefined ? `<span class="delta">+${boardDelta[p.id]}</span>` : '';
+    const cls = [p.id === currentTurnId ? 'cur' : '', p.connected ? '' : 'off'].join(' ');
+    // 😈 — pakostlik kartasi bor, 🛡 — qalqoni bor (o'yin davomida)
+    const ic = state.phase === 'lobby' ? '' : `<span class="ic">${p.card ? '<span title="Pakostlik kartasi">😈</span>' : ''}${p.shield ? '<span title="Qalqon">🛡</span>' : ''}</span>`;
+    return `<li class="${cls}" style="--c:${meta.color}"><span class="rk">${i + 1}</span><span class="dot"></span>` +
+      `<span class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}</span>${ic}${d}<b>${p.total}</b></li>`;
+  }).join('');
+}
+
+function setCurrent(id) {
+  currentTurnId = id;
+  for (const [pid, a] of actors) a.setActive(pid === id);
+  renderBoard();
 }
 
 function lobbyScreen() {
@@ -95,18 +153,16 @@ function lobbyScreen() {
   }, false);
 }
 
-const roundLabel = () => (state && state.round ? `${state.round}/${state.totalRounds}-raund` : '');
-
 // ---------------- personajlar ----------------
+/** Yarim aylanadagi joylar o'yinchilar soniga qarab qayta taqsimlanadi (podium bilan birga suriladi). */
 function layoutHomes(walk = true) {
   if (!state) return;
   state.players.forEach((p, i) => {
     const a = actors.get(p.id);
     if (!a) return;
     const home = stage.homeSlot(i, state.players.length);
-    const moved = home.distanceTo(a.home) > 0.01;
-    a.home.copy(home);
-    if (moved && walk && a.anim === 'idle' && p.id !== currentTurnId) a.goHome();
+    a.setHome(home);
+    if (walk && p.id !== currentTurnId) a.settleHome(0.8);
   });
 }
 
@@ -114,9 +170,10 @@ function addActor(p, animate) {
   if (actors.has(p.id)) return actors.get(p.id);
   const a = new Actor(stage.scene, p, { lookTarget: stage.camera });
   actors.set(p.id, a);
+  const count = state ? state.players.length : actors.size;
   const idx = state ? state.players.findIndex((x) => x.id === p.id) : actors.size - 1;
-  const home = stage.homeSlot(idx < 0 ? actors.size - 1 : idx, 4);
-  a.home.copy(home);
+  const home = stage.homeSlot(idx < 0 ? actors.size - 1 : idx, count);
+  a.setHome(home);
   if (animate) a.enter(home);
   else a.root.position.copy(home);
   return a;
@@ -131,6 +188,7 @@ function syncActors() {
   for (const p of state.players) {
     const a = addActor(p, false);
     a.setConnected(p.connected);
+    a.setShield(!!p.shield && state.phase !== 'lobby'); // 🛡 bosh tepasida
   }
   layoutHomes();
 }
@@ -144,13 +202,12 @@ function clearActors() {
 function createRoom() {
   clearActors();
   state = null;
-  stage.setMicVisible(true);
-  stage.showPodium(false);
+  card.hide();
+  stage.setMicVisible(false); // lobbida mikrofon yo'q — yorliqlarni to'smaydi
   socket.emit('host:create', { origin: location.origin }, (res) => {
     if (!res || !res.ok) return toast('Xona yaratib bo\'lmadi');
     applyRoom(res);
     stage.shot('lobby', 1.2);
-    stage.showPodium(false);
     checkSoundsMode();
   });
 }
@@ -226,6 +283,8 @@ socket.on('state', (s) => {
   clockSkew = Date.now() - s.serverTime;
   syncActors();
   updatePanel();
+  if (s.phase !== 'roundResults') boardDelta = null;
+  renderBoard();
   if (s.phase === 'lobby') lobbyScreen();
 });
 
@@ -245,28 +304,32 @@ socket.on('toast', ({ message }) => toast(message));
 
 socket.on('game:start', ({ totalRounds, mode }) => {
   roundToken++;
-  currentTurnId = null;
+  setCurrent(null);
+  card.hide();
+  hideBanner();
+  throwables.clear();
   stage.setSpot(false);
-  stage.showPodium(false);
   stage.setMicVisible(true);
-  for (const a of actors.values()) a.goHome();
+  for (const a of actors.values()) a.returnPodium();
   stage.shot('wide', 1.2);
   stage.screen.set('message', {
     title: "O'yin boshlanmoqda!",
     sub: `${totalRounds} raund${mode === 'test' ? ' · TEST REJIMI (sun\'iy ovozlar)' : ''}`,
-    color: '#ffd23d',
+    color: '#ffd24a',
   });
   audio.fanfare();
 });
 
 socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
   const token = ++roundToken;
-  currentTurnId = null;
+  setCurrent(null);
+  card.hide();
   stage.setSpot(false);
   for (const a of actors.values()) if (a.anim === 'idle') a.goHome();
   stage.shot('listen', 1.4);
   const label = `${round}/${totalRounds}-raund`;
-  stage.screen.set('listen', { title: sound.title, status: 'Yuklanmoqda...', times: listenTimes, playIndex: 0, roundLabel: label }, true);
+  // katta ekranda faqat: raund, ovoz nomi, to'lqin
+  stage.screen.set('round', { title: sound.title, roundLabel: label, peaks: null, progress: 0 }, true);
 
   let item;
   try {
@@ -279,12 +342,12 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
   if (token !== roundToken) return;
   // asl ovozni serverga yuborish (baholash uchun)
   socket.emit('host:reference', { soundId: sound.id, pcm: item.pcm, sampleRate: item.sampleRate });
-  stage.screen.patch({ peaks: item.peaks, status: 'Diqqat bilan tinglang!' });
+  stage.screen.patch({ peaks: item.peaks });
   await wait(1.2);
 
   for (let i = 0; i < listenTimes; i++) {
     if (token !== roundToken) return;
-    stage.screen.patch({ status: `🔊 Tinglang (${i + 1}/${listenTimes})`, playIndex: i + 1, progress: 0 });
+    stage.screen.patch({ progress: 0 });
     // personajlar mikrofon tomonga qarab tinglaydi
     for (const a of actors.values()) a.listen(stage.micPos);
     await audio.play(item, (p) => { stage.screen.data.progress = p; });
@@ -292,7 +355,8 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
   }
   for (const a of actors.values()) a.stopListen();
   if (token !== roundToken) return;
-  stage.screen.patch({ status: 'Endi takrorlash navbati!', progress: 1 });
+  stage.screen.patch({ progress: 1 });
+  stage.screen.animated = false;
   await wait(0.8);
   if (token === roundToken) socket.emit('host:listenDone');
 });
@@ -300,13 +364,17 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
 socket.on('turn:start', async ({ playerId, deadline, timeout }) => {
   roundToken++; // tinglash tugadi
   for (const x of actors.values()) x.stopListen();
-  currentTurnId = playerId;
+  setCurrent(playerId);
   const p = state && state.players.find((x) => x.id === playerId);
   const a = actors.get(playerId);
-  stage.screen.set('turn', {
-    name: p ? p.name : '', character: p ? p.character : 'cat', stage: 'waiting',
-    deadline, timeout, clockSkew, soundTitle: state && state.sound ? state.sound.title : '', roundLabel: roundLabel(),
-  }, true);
+  stage.screen.animated = false;
+  // navbat holati — personaj tepasidagi 3D kartada
+  if (a) {
+    card.attach(a);
+    card.showTurn({ name: p ? p.name : '', color: getCharacterMeta(p ? p.character : null).color, stage: 'waiting', deadline, timeout, clockSkew });
+    stage.setMicHeight(a.mouthHeight); // mikrofon shu personaj bo'yiga moslanadi
+    if (!stage.mic.visible) stage.setMicVisible(true);
+  }
   stage.shot('turn', 1.4);
   stage.setSpot(true);
   // oldingi o'yinchi hali mikrofon yonida qolgan bo'lsa — joyiga qaytaramiz
@@ -314,127 +382,202 @@ socket.on('turn:start', async ({ playerId, deadline, timeout }) => {
     if (id !== playerId && other.anim !== 'walk' && other.root.position.distanceTo(other.home) > 0.3) other.goHome();
   }
   if (a) {
-    await a.walkTo(stage.speakerPos, 3);
+    await a.walkTo(stage.speakerPos, 3, 0, { rest: 'sing' }); // mikrofon oldida — "kuylash" pozasi
     if (currentTurnId === playerId) stage.shot('closeup', 1.1);
   }
 });
 
 socket.on('turn:countdown', ({ seconds }) => {
-  stage.screen.patch({ stage: 'countdown', seconds, stageStart: performance.now() });
+  card.patch({ stage: 'countdown', seconds, stageStart: performance.now() });
   for (let i = 0; i < seconds; i++) setTimeout(() => audio.beep(660, 0.12), i * 1000);
   setTimeout(() => audio.beep(1320, 0.25), seconds * 1000);
 });
 
 socket.on('turn:recording', ({ seconds }) => {
-  stage.screen.patch({ stage: 'recording', seconds, stageStart: performance.now(), level: 0 });
+  card.patch({ stage: 'recording', seconds, stageStart: performance.now(), level: 0 });
 });
 
 socket.on('turn:level', ({ v }) => {
   const a = actors.get(currentTurnId);
   if (a) a.setMouth(Math.min(1, v * 1.6));
-  stage.screen.data.level = v;
+  card.data.level = v;
+  stage.setMicLevel(v);
+  stage.eq.setLive(v, stage.time); // yozuv paytida ekvalayzer ovoz kuchiga qarab o'sadi
 });
 
 // O'yinchi yozuvi monitorda eshittiriladi, personaj og'zi ovozga mos harakatlanadi
-socket.on('turn:playback', async ({ playerId, pcm, sampleRate }, done) => {
+socket.on('turn:playback', async ({ playerId, pcm, sampleRate, effect }, done) => {
   const a = actors.get(playerId);
-  stage.screen.patch({ stage: 'playback', level: 0 });
+  card.patch({ stage: 'playback', level: 0 });
   stage.shot('closeup', 1.4);
+  // pakostlik bo'lsa — yozuv buzilgan holda (sincap / robot / gigant / g'or)
   await audio.playPcm(pcm, sampleRate, (v) => {
     if (a && currentTurnId === playerId) a.setMouth(Math.min(1, v * 1.5));
-    stage.screen.data.level = v;
-  });
+    card.data.level = v;
+    stage.setMicLevel(v);
+  }, effect || null);
   if (a) a.setMouth(0);
-  if (currentTurnId === playerId) stage.screen.patch({ stage: 'processing' });
+  if (currentTurnId === playerId) card.patch({ stage: 'processing' });
   if (typeof done === 'function') done(); // serverga: eshittirish tugadi — ball ko'rsatish mumkin
 });
 
 socket.on('turn:processing', () => {
   const a = actors.get(currentTurnId);
   if (a) a.setMouth(0);
-  stage.screen.patch({ stage: 'processing' });
+  card.patch({ stage: 'processing' });
 });
 
 socket.on('turn:result', async (r) => {
   const a = actors.get(r.playerId);
   const p = state && state.players.find((x) => x.id === r.playerId);
   if (a) a.setMouth(0);
-  stage.screen.set('score', { ...r, character: p ? p.character : 'cat', roundLabel: roundLabel() }, 2500);
+  stage.setMicLevel(0);
+  // ball — personaj tepasidagi 3D kartada (3 s dan keyin yo'qoladi)
+  if (a) card.attach(a);
+  const forced = r.pranked || r.reflected; // ball majburan 0 — Kuch/Ritm/Tembr ko'rsatilmaydi
+  card.showScore({ ...r, details: forced ? {} : r.details, color: getCharacterMeta(p ? p.character : null).color });
   stage.shot('result', 1.3);
-  await wait(1.3); // ball sanalib chiqadi
+  await wait(1.0); // raqam sakrab chiqadi
   if (!a || currentTurnId !== r.playerId) return;
+  if (r.shieldGained) setTimeout(() => toast(`🛡 ${r.name} qalqon oldi! Keyingi pakostlikni qaytaradi`, 3500), 600);
   // ballga qarab: yuz ifodasi (2 s) + animatsiya
-  if (r.score >= 75) {
+  if (r.izza || r.score < 40) {
+    await izza(a, r);
+  } else if (r.score >= 75) {
     audio.fanfare();
     const pos = a.root.position.clone();
     pos.y += 1;
     confetti.burst(pos, 200);
+    stage.audience.applaud(3.5); // tomoshabinlar qo'l ko'tarib qarsak chaladi
     a.setEmotion('happy', 2);
     await a.celebrate(3);
   } else if (r.score >= 40) {
     audio.beep(523, 0.15, 'triangle', 0.2);
     a.setEmotion('relaxed', 2);
     await a.nod(3);
-  } else {
-    audio.sad();
-    a.setEmotion('sad', 2);
-    await a.fall();
   }
   if (currentTurnId === r.playerId) {
-    currentTurnId = null;
+    setCurrent(null);
     stage.setSpot(false);
   }
   if (actors.get(r.playerId) === a && state && state.phase !== 'gameOver') a.goHome();
 });
 
-socket.on('round:results', ({ round, totalRounds, ranking }) => {
-  currentTurnId = null;
+// ---------------- IZZA: o'xshata olmaganda (ball < 40) yoki pakostlikda ----------------
+const LAUGHS = ['tomoshabin_kulgisi', 'katta_olomon_kulgisi', 'erkaklar_kulgisi'];
+const FAILS = ['trombon_muvaffaqiyatsiz', 'pianino_muvaffaqiyatsiz'];
+const SPLATS = ['pomidor_shalop_1', 'pomidor_shalop_2'];
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const IZZA_SECONDS = 3.5;
+
+/** Tomoshabinlar orasidan otish nuqtasi (siluetlardan biri, qo'li balandligida). */
+function throwerPos() {
+  const ppl = stage.audience.people;
+  const p = ppl[Math.floor(Math.random() * ppl.length)];
+  return new THREE.Vector3(p.x, stage.audience.y + 1.35 * p.s, p.z);
+}
+
+async function izza(a, r) {
+  const token = roundToken;
+  const prank = !!r.pranked;
+  // katta yozuv
+  if (prank) banner('😈 PAKOSTLIK! 0 BALL', { color: '#ff3355', seconds: IZZA_SECONDS, shake: true });
+  else if (r.reflected) banner('🍅 IZZA! 🍅', { sub: '🛡 Qalqon pakostlikni qaytardi — 0 ball', color: '#3de0ff', seconds: IZZA_SECONDS, shake: true });
+  else banner('🍅 IZZA! 🍅', { color: '#ff4fa3', seconds: IZZA_SECONDS, shake: true });
+  // ovozlar: kulgi + muvaffaqiyatsizlik "musiqasi" (+ pakostlikda "buu")
+  const sounds = [audio.sfx(pickOne(LAUGHS), { vol: 0.85 }), audio.sfx(pickOne(FAILS), { vol: 0.6 })];
+  if (prank) sounds.push(audio.sfx('olomon_buu', { vol: 0.55, delay: 0.2 }));
+  // yuz: avval xafa, keyin jahl
+  a.setEmotion('sad', 1.5);
+  setTimeout(() => { if (!a.disposed) a.setEmotion('angry', IZZA_SECONDS - 1.2); }, 1500);
+  // tomoshabinlar barmoq bilan ko'rsatib kuladi
+  const head = a.root.position.clone();
+  head.y += (a.avatar ? a.avatar.height : 1.6) * 0.85;
+  stage.audience.laugh(IZZA_SECONDS, head);
+  // pomidorlar va boshqalar (6–10 ta), har tegishda shalop + silkinish
+  const count = 6 + Math.floor(Math.random() * 5);
+  setTimeout(() => {
+    if (token !== roundToken || a.disposed) return;
+    throwables.volley(a, {
+      count, spread: 2.1, from: throwerPos,
+      onHit: () => { audio.sfx(pickOne(SPLATS), { vol: 0.7, rate: 0.9 + Math.random() * 0.25 }); a.hit(); },
+    });
+  }, 450);
+  const shame = a.shame(IZZA_SECONDS);
+  await wait(IZZA_SECONDS);
+  for (const snd of sounds) snd.stop(0.8);
+  await shame;
+  // pakostlikni kim qilgani — hamma kulib bo'lgach ochiladi
+  if (prank && token === roundToken) {
+    banner(`😈 ${r.pranked.byName} → ${r.name}`, { sub: 'pakostlik qildi!', color: '#a874ff', seconds: 2.4 });
+    audio.beep(196, 0.25, 'square', 0.12);
+    setTimeout(() => audio.beep(147, 0.4, 'square', 0.12), 260);
+    await wait(2.5);
+  }
+}
+
+/** 🛡 Qalqon pakostlikni qaytardi: katta yozuv + personaj atrofida kengayuvchi halqa. */
+socket.on('prank:reflected', ({ byName, targetId, targetName }) => {
+  banner('🛡 QAYTARILDI!', { sub: `${targetName} qalqoni ${byName} pakostligini qaytardi`, color: '#3de0ff', seconds: 2.6, shake: true });
+  [880, 1175, 1568].forEach((f, i) => setTimeout(() => audio.beep(f, 0.18, 'triangle', 0.2), i * 90));
+  const a = actors.get(targetId);
+  if (!a) return;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.5, 0.035, 8, 48),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color('#3de0ff').multiplyScalar(3), transparent: true, toneMapped: false }),
+  );
+  ring.position.copy(a.root.position);
+  ring.position.y += (a.avatar ? a.avatar.height : 1.6) * 0.55;
+  stage.scene.add(ring);
+  const t0 = performance.now();
+  const step = () => {
+    const k = (performance.now() - t0) / 900;
+    ring.scale.setScalar(0.5 + k * 3);
+    ring.material.opacity = Math.max(0, 1 - k);
+    ring.lookAt(stage.camera.position);
+    if (k < 1) requestAnimationFrame(step);
+    else { stage.scene.remove(ring); ring.geometry.dispose(); ring.material.dispose(); }
+  };
+  step();
+});
+
+socket.on('round:results', ({ ranking }) => {
+  setCurrent(null);
   stage.setSpot(false);
   for (const a of actors.values()) if (a.anim === 'idle') a.goHome();
   stage.shot('wide', 1.2);
-  stage.screen.set('ranking', {
-    title: `${round}-raund natijalari`,
-    rows: ranking,
-    showRound: true,
-    footer: round < totalRounds ? 'Keyingi ovoz tayyorlanmoqda...' : 'Yakuniy natijalar...',
-    roundLabel: `${round}/${totalRounds}-raund`,
-  }, 2500);
+  // raund natijasi — reyting jadvalida "+ball" bilan
+  boardDelta = {};
+  for (const r of ranking) if (r.round !== null && r.round !== undefined) boardDelta[r.id] = r.round;
+  renderBoard();
 });
 
 socket.on('game:over', async ({ ranking }) => {
   const token = ++roundToken;
-  currentTurnId = null;
+  setCurrent(null);
+  card.hide();
   stage.setSpot(false);
   const winner = ranking[0];
-  stage.screen.set('ranking', {
-    title: winner ? `🏆 G'olib: ${winner.name}!` : 'Yakuniy reyting',
-    rows: ranking,
-    showRound: false,
-    footer: '"Qayta o\'ynash" tugmasini bosing',
-  }, 2500);
+  stage.screen.set('message', { title: winner ? `🏆 G'olib: ${winner.name}!` : "O'yin tugadi", color: '#ffd24a', size: 100, y: 105 });
   stage.shot('podium', 1.0);
   stage.setMicVisible(false);
-  await stage.showPodium(true);
-  if (token !== roundToken) return;
-  // pastki o'rinlardan boshlab, g'olib oxirida chiqadi
-  let winnerClimb = Promise.resolve();
-  for (let i = ranking.length - 1; i >= 0; i--) {
-    const a = actors.get(ranking[i].id);
-    if (!a) continue;
-    const climb = a.climbPodium(stage.podiumSpot(i + 1));
-    if (i === 0) winnerClimb = climb;
-    await wait(0.6);
-    if (token !== roundToken) return;
-  }
-  // g'olib shohsupa tepasiga chiqib bo'lgach raqs boshlanadi (aks holda raqs chiqishni bekor qiladi)
-  await Promise.race([winnerClimb, wait(6)]);
-  await wait(0.4);
+  // har kimning podiumi o'rniga qarab ko'tarilib, shohsupa hosil qiladi (1-o'rin markazda, eng baland)
+  const rides = [];
+  ranking.forEach((r, i) => {
+    const a = actors.get(r.id);
+    if (!a) return;
+    const spot = stage.rankSpot(i + 1);
+    rides.push(a.ridePodium(spot.pos, spot.height, 1.6 + i * 0.15));
+  });
+  await Promise.race([Promise.all(rides), wait(4)]);
+  await wait(0.3);
   if (token !== roundToken) return;
   audio.fanfare();
+  stage.audience.applaud(5);
   const w = winner && actors.get(winner.id);
   if (w) {
-    const pos = stage.podiumSpot(1);
-    pos.y += 1.2;
+    const pos = w.root.position.clone();
+    pos.y += 1.4;
     confetti.burst(pos, 260, 1.3);
     setTimeout(() => confetti.burst(pos, 160, 1.6), 900);
     w.setEmotion('happy', 6);
@@ -444,9 +587,11 @@ socket.on('game:over', async ({ ranking }) => {
 
 socket.on('game:lobby', () => {
   roundToken++;
-  stage.showPodium(false);
-  stage.setMicVisible(true);
-  for (const a of actors.values()) a.goHome();
+  card.hide();
+  hideBanner();
+  throwables.clear();
+  stage.setMicVisible(false);
+  for (const a of actors.values()) a.returnPodium();
   stage.shot('lobby', 1.2);
   lobbyScreen();
 });
@@ -495,4 +640,14 @@ if (new URLSearchParams(location.search).has('debug')) {
   });
   window.__stage = stage;
   window.__actors = actors;
+  window.__card = card;
+  window.__audio = audio;
+  window.__throw = throwables;
+  window.__izza = izza;
+  window.__socket = socket;
+  // FPS va sifat darajasi
+  const fpsEl = document.createElement('div');
+  fpsEl.className = 'fps';
+  document.body.appendChild(fpsEl);
+  setInterval(() => { fpsEl.textContent = `${stage.fps.toFixed(0)} FPS · ${stage.quality}`; }, 500);
 }

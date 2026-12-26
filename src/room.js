@@ -9,6 +9,10 @@ const { getSoundPool, soundCount, recordSecondsFor } = require('./sounds');
 const bots = require('./bots');
 
 const G = config.game;
+// Pakostlikda o'yinchi yozuvi hostda shu effektlardan biri bilan buziladi (public/js/host/audio.js)
+const PRANK_EFFECTS = ['chipmunk', 'robot', 'giant', 'cave'];
+// effekt ijro vaqtini qanchaga o'zgartiradi (server javobni shuncha kutadi)
+const PRANK_TIME = { chipmunk: (s) => s / 1.5, robot: (s) => s, giant: (s) => s / 0.63, cave: (s) => s + 2.5 };
 // public/js/common/characterMeta.js dagi VRM personajlar bilan bir xil bo'lishi shart
 const CHARACTER_IDS = ['shino', 'bibi', 'vita', 'viktoriya'];
 
@@ -81,8 +85,19 @@ class Room {
     this.reference = null;    // {soundId, deferred, features}
     this.roundScores = {};    // playerId -> score (joriy raund)
     this.lastResult = null;
+    this.prank = null;        // joriy navbatdagi pakostlik: {by, target, effect}
     this.token = 0;           // eskirgan taymerlarni bekor qilish uchun
-    for (const p of this.players) { p.total = 0; p.last = null; }
+    for (const p of this.players) this.resetPlayerGame(p);
+  }
+
+  /** O'yin boshida har bir o'yinchi: 1 ta pakostlik kartasi, qalqonsiz, himoyasiz. */
+  resetPlayerGame(p) {
+    p.total = 0;
+    p.last = null;
+    p.prankCard = true;       // butun o'yinga 1 ta karta
+    p.shield = false;         // 90+ ball → 🛡 (ko'pi bilan 1 ta)
+    p.prankedOnce = false;    // unga allaqachon pakostlik qilingan → "Himoyalangan"
+    p.reflectPending = false; // qalqon qaytargan: keyingi navbatdagi bali 0
   }
 
   // ---------------- yordamchilar ----------------
@@ -110,6 +125,7 @@ class Room {
     return {
       id: p.id, name: p.name, character: p.character,
       total: p.total, last: p.last, connected: p.connected, bot: !!p.bot,
+      card: !!p.prankCard, shield: !!p.shield, protected: !!p.prankedOnce,
     };
   }
 
@@ -137,6 +153,8 @@ class Room {
       countdownSeconds: G.countdownSeconds,
       roundScores: this.roundScores,
       lastResult: this.lastResult,
+      prankActive: !!this.prank,   // bu navbatda pakostlik allaqachon ishlatilgan
+      prankOpen: this.canPrankNow(), // hozir karta ishlatish mumkinmi (umumiy shartlar)
       serverTime: Date.now(),
     };
   }
@@ -191,6 +209,7 @@ class Room {
       connected: true,
       joinedAt: Date.now(),
     };
+    this.resetPlayerGame(p);
     this.players.push(p);
     if (!this.leaderId) this.leaderId = p.id;
     socket.join(this.channel);
@@ -222,6 +241,7 @@ class Room {
       this.players.map((p) => p.name.toLowerCase()), this.takenCharacters(), CHARACTER_IDS,
     );
     if (!bot) return { ok: false, message: "Bo'sh personaj qolmadi" };
+    this.resetPlayerGame(bot);
     this.players.push(bot);
     this.emitHost('player:joined', { player: this.publicPlayer(bot), slot: this.players.length - 1 });
     this.broadcastState();
@@ -368,11 +388,61 @@ class Room {
     this.turnStage = 'waiting';
     this.currentId = id;
     this.lastResult = null;
+    this.prank = null;
     this.deadline = Date.now() + G.turnTimeoutSeconds * 1000;
     this.emit('turn:start', { playerId: id, name: p.name, deadline: this.deadline, timeout: G.turnTimeoutSeconds });
     this.broadcastState();
     this.after(G.turnTimeoutSeconds, () => this.finishTurn(id, { score: 0, skipped: true, reason: 'timeout' }));
     if (p.bot) bots.playTurn(this, p);
+    bots.maybePrank(this, id); // test uchun: botlar boshqa o'yinchi navbatida 30% ehtimol bilan
+  }
+
+  // ---------------- pakostlik kartasi ----------------
+  /** Umumiy shart: navbat ketmoqda, o'yinchi hali yozib bo'lmagan, oxirgi raund emas, bu navbatda pakostlik yo'q. */
+  canPrankNow() {
+    return this.phase === 'turn' && ['waiting', 'countdown', 'recording'].includes(this.turnStage) &&
+      this.round < this.totalRounds && !this.prank;
+  }
+
+  /**
+   * O'yinchi (byId) joriy navbatdagi o'yinchiga pakostlik kartasini ishlatadi.
+   * Hamma qoidalar shu yerda tekshiriladi — telefon faqat so'rov yuboradi.
+   */
+  usePrank(byId) {
+    const by = this.getPlayer(byId);
+    const target = this.getPlayer(this.currentId);
+    if (!by || !target) return { ok: false, message: "Hozir navbat yo'q" };
+    if (by.id === target.id) return { ok: false, message: "O'zingizga pakostlik qilib bo'lmaydi" };
+    if (!by.prankCard) return { ok: false, message: 'Kartangiz allaqachon ishlatilgan' };
+    if (this.phase !== 'turn') return { ok: false, message: "Hozir navbat yo'q" };
+    if (this.round >= this.totalRounds) return { ok: false, message: "Oxirgi raundda karta ishlatib bo'lmaydi" };
+    if (!['waiting', 'countdown', 'recording'].includes(this.turnStage)) return { ok: false, message: "Kech qoldingiz — u yozib bo'ldi" };
+    if (this.prank) return { ok: false, message: "Bu navbatda pakostlik qilib bo'lingan" };
+    if (target.prankedOnce) return { ok: false, message: `${target.name} himoyalangan` };
+
+    by.prankCard = false;
+    target.prankedOnce = true; // bir o'yinchiga butun o'yinda faqat 1 marta
+    if (target.shield) {
+      // qalqon pakostlikni qaytaradi: pakostlik qilganning keyingi navbatdagi bali 0
+      target.shield = false;
+      by.reflectPending = true;
+      this.prank = { by: by.id, target: target.id, reflected: true };
+      console.log(`[${this.code}] 🛡 ${target.name} qalqoni ${by.name} pakostligini qaytardi`);
+      this.emit('prank:reflected', { byId: by.id, byName: by.name, targetId: target.id, targetName: target.name });
+    } else {
+      const effect = PRANK_EFFECTS[crypto.randomInt(PRANK_EFFECTS.length)];
+      this.prank = { by: by.id, target: target.id, effect };
+      console.log(`[${this.code}] 😈 ${by.name} → ${target.name} (${effect})`);
+      // kim qilgani sir: faqat "pakostlik bo'ldi" degan belgi; ism natijadan keyin ochiladi
+      this.emitHost('prank:used', { targetId: target.id });
+    }
+    this.broadcastState();
+    return { ok: true, reflected: !!this.prank.reflected };
+  }
+
+  /** Joriy navbatdagi o'yinchiga ishlayotgan (qaytarilmagan) pakostlik. */
+  activePrankOn(playerId) {
+    return this.prank && !this.prank.reflected && this.prank.target === playerId ? this.prank : null;
   }
 
   // telefon "Yozish" tugmasini bosdi
@@ -418,8 +488,8 @@ class Room {
     if (!['recording', 'processing', 'countdown'].includes(this.turnStage)) return { ok: false };
     this.turnStage = 'scoring';
     this.emit('turn:processing', { playerId: p.id });
-    // yuklash taymerini uzaytiramiz: tahlil uchun vaqt
-    this.after(25, () => this.finishTurn(p.id, { score: 0, skipped: true, reason: 'scoring-timeout' }));
+    // yuklash taymerini uzaytiramiz: tahlil (va buzilgan sekin ijro) uchun vaqt
+    this.after(35, () => this.finishTurn(p.id, { score: 0, skipped: true, reason: 'scoring-timeout' }));
 
     // Yozuvni monitorda eshittirish (baholash bilan parallel). Ball eshittirish tugagach chiqadi.
     let playbackDone = Promise.resolve();
@@ -428,11 +498,15 @@ class Room {
       this.turnStage = 'playback';
       this.emit('turn:playing', { playerId: p.id, seconds: clip.seconds });
       this.broadcastState();
+      // pakostlik qilingan bo'lsa — yozuv hostda buzilgan holda ijro etiladi
+      const prank = this.activePrankOn(p.id);
+      const effect = prank ? prank.effect : null;
+      const playSeconds = effect ? PRANK_TIME[effect](clip.seconds) : clip.seconds;
       // monitor eshittirib bo'lgach javob beradi (tarmoq kechikishi hisobga olinadi);
       // javob kelmasa — zaxira taymer
       playbackDone = new Promise((resolve) => {
-        this.io.to(this.hostSocketId).timeout((clip.seconds + 4) * 1000)
-          .emit('turn:playback', { playerId: p.id, pcm: clip.pcm, sampleRate: clip.sampleRate }, () => resolve());
+        this.io.to(this.hostSocketId).timeout((playSeconds + 4) * 1000)
+          .emit('turn:playback', { playerId: p.id, pcm: clip.pcm, sampleRate: clip.sampleRate, effect }, () => resolve());
       }).then(() => new Promise((r) => setTimeout(r, 400)));
     }
 
@@ -458,19 +532,47 @@ class Room {
   finishTurn(playerId, result) {
     if (this.phase !== 'turn' || this.currentId !== playerId) return;
     const p = this.getPlayer(playerId);
-    const score = Math.max(0, Math.min(100, Math.round(result.score || 0)));
+    let score = Math.max(0, Math.min(100, Math.round(result.score || 0)));
+    const realScore = score;
+    let reason = result.reason || null;
+    // pakostlik: bali aslida qancha bo'lishidan qat'i nazar 0
+    const prank = this.activePrankOn(playerId);
+    let pranked = null;
+    if (prank) {
+      const by = this.getPlayer(prank.by);
+      pranked = { byId: prank.by, byName: by ? by.name : '?', effect: prank.effect };
+      score = 0;
+      reason = 'prank';
+    }
+    // qalqon qaytargan pakostlik: shu o'yinchining navbatdagi bali 0
+    let reflected = false;
+    if (p && p.reflectPending) {
+      p.reflectPending = false;
+      reflected = true;
+      score = 0;
+      if (!prank) reason = 'reflect';
+    }
+    // 90+ ball → qalqon (ko'pi bilan 1 ta)
+    let shieldGained = false;
+    if (p && score >= 90 && !p.shield) { p.shield = true; shieldGained = true; }
+
     if (p) { p.total += score; p.last = score; }
     this.roundScores[playerId] = score;
     this.phase = 'result';
     this.turnStage = null;
     this.deadline = null;
+    const izza = score < 40 || !!pranked || reflected;
     this.lastResult = {
       playerId, name: p ? p.name : '', score,
-      details: result.details || {}, reason: result.reason || null, skipped: !!result.skipped,
+      details: result.details || {}, reason, skipped: !!result.skipped,
+      pranked, reflected, shieldGained, izza,
+      realScore: pranked || reflected ? realScore : undefined,
     };
     this.emit('turn:result', this.lastResult);
     this.broadcastState();
-    this.after(G.resultShowSeconds, () => this.nextTurn());
+    // IZZA sahnasi (~3.5 s) va pakostlikda "kim qilgani" ochilishi uchun ko'proq vaqt
+    const showFor = pranked ? G.resultShowSeconds + 3.5 : izza ? G.resultShowSeconds + 1.5 : G.resultShowSeconds;
+    this.after(showFor, () => this.nextTurn());
   }
 
   endRound() {

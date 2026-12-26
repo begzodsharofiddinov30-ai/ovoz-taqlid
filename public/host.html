@@ -19,10 +19,16 @@
 <body>
   <div id="scene"></div>
 
-  <!-- Yuqori chap: xona kodi -->
+  <!-- Yuqori chap: xona kodi (o'yin boshlangach kichrayadi) -->
   <div id="hud" class="hud" hidden>
-    <div class="hud-code">Kod: <b id="hudCode">----</b></div>
+    <div class="hud-code"><span>Kod</span> <b id="hudCode">----</b></div>
     <div class="hud-url" id="hudUrl"></div>
+  </div>
+
+  <!-- Pastki o'ng: reyting jadvali -->
+  <div id="board" class="board" hidden>
+    <div class="board-title">Reyting</div>
+    <ol id="boardRows"></ol>
   </div>
   <div class="hud-right">
     <span id="modeBadge" class="badge" hidden>TEST REJIMI</span>
@@ -50,11 +56,14 @@
 
   <div id="toast" class="toast"></div>
 
+  <!-- Katta yozuvlar: "🍅 IZZA! 🍅", "😈 PAKOSTLIK! 0 BALL", "🛡 QAYTARILDI!", "😈 Ziko → Zarina" -->
+  <div id="banner" class="banner" hidden><span id="bannerText"></span><small id="bannerSub"></small></div>
+
   <!-- Pastki chap: VRM modellar yuklanishi va mualliflar -->
   <div class="foot">
     <div id="modelLoad" class="model-load">Personajlar yuklanmoqda: 0%</div>
     <div class="model-bar"><i id="modelBar"></i></div>
-    <div id="credits" class="credits">Mualliflar · 3D personajlar: VRoid Project (CC0)</div>
+    <div id="credits" class="credits">Mualliflar · 3D personajlar: VRoid Project (CC0) · Effekt ovozlari: Mixkit</div>
   </div>
 
   <div id="offline" class="offline" hidden>

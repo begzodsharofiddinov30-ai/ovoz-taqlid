@@ -284,6 +284,14 @@ io.on('connection', (socket) => {
     ackOf(args)(p && p.id === playerRoom.leaderId ? playerRoom.removeBot() : { ok: false });
   }));
 
+  // 😈 pakostlik kartasi — joriy navbatdagi o'yinchiga (qoidalarni server tekshiradi)
+  socket.on('player:prank', safe((...args) => {
+    const ack = ackOf(args);
+    const p = me();
+    if (!p) return ack({ ok: false });
+    ack(playerRoom.usePrank(p.id));
+  }));
+
   socket.on('turn:begin', safe((...args) => {
     const ack = ackOf(args);
     ack({ ok: !!playerRoom && playerRoom.beginRecording(socket.id) });

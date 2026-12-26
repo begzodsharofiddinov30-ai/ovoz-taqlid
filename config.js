@@ -57,6 +57,7 @@ module.exports = {
     playbackRecordings: true,  // o'yinchi yozuvi baholashdan oldin monitorda qayta eshittiriladi
     roundResultsSeconds: 7,    // raund reytingi ko'rsatiladigan vaqt
     lobbyDisconnectGraceSeconds: 45, // kutish zalida uzilgan o'yinchi shuncha kutib turiladi
+    botPrankChance: 0.3,       // botlar boshqa o'yinchi navbatida pakostlik kartasini ishlatish ehtimoli
   },
 
   // ---------- Baholash ----------

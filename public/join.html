@@ -15,6 +15,7 @@
     <div class="me" id="meBox" hidden>
       <span class="dot" id="meDot"></span>
       <span id="meName"></span>
+      <span id="meIcons" class="me-icons"></span>
       <b id="meScore">0</b>
     </div>
   </header>
@@ -86,6 +87,16 @@
     <!-- O'yin -->
     <section class="view" id="v-game">
       <div id="gameBox" class="game-box"></div>
+      <!-- 😈 Pakostlik kartasi: boshqa o'yinchi navbatida pastda -->
+      <div id="prankBar" class="prank-bar" hidden>
+        <button type="button" id="prankBtn" class="prank-btn">😈 Pakostlik<small id="prankSub"></small></button>
+        <div id="prankConfirm" class="prank-confirm" hidden>
+          <div class="q">Ishonchingiz komilmi?</div>
+          <button type="button" id="prankYes" class="prank-btn yes">✅ Ha, pakostlik!</button>
+          <button type="button" id="prankNo" class="btn ghost">Bekor qilish</button>
+        </div>
+        <div id="prankNote" class="prank-note" hidden></div>
+      </div>
     </section>
 
     <!-- O'yin tugadi (host yopildi) -->

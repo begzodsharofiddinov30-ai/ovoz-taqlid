@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 const COUNT = 420;
-const COLORS = ['#ff3fa4', '#ffd23d', '#3dd6ff', '#3dff8b', '#b26bff', '#ff7a3d', '#ffffff'];
+const COLORS = ['#ff4fa3', '#ffd24a', '#3de0ff', '#ff4fa3', '#ffd24a', '#3de0ff', '#ffffff']; // sahna palitrasi
 
 export class Confetti {
   constructor(scene) {

@@ -12,27 +12,45 @@ import { tween, cancelGroup, Ease, lerp } from './tween.js';
 import { loadCharacter, getLoaded } from './vrmLoader.js';
 import { VrmAvatar } from './vrmAvatar.js';
 import { FALL_SECONDS, NOD_SECONDS } from './animations.js';
+import { PODIUM } from './stage.js';
+import { GLOW } from './decor.js';
+
+/** 🛡 qalqon belgisi teksturasi (bitta, hamma personaj uchun umumiy). */
+let shieldTex = null;
+function getShieldTexture() {
+  if (shieldTex) return shieldTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.beginPath(); x.arc(64, 64, 58, 0, Math.PI * 2);
+  x.fillStyle = 'rgba(11,8,32,0.85)'; x.fill();
+  x.lineWidth = 7; x.strokeStyle = '#3de0ff'; x.stroke();
+  x.font = '72px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText('🛡', 64, 70);
+  shieldTex = new THREE.CanvasTexture(c);
+  shieldTex.colorSpace = THREE.SRGBColorSpace;
+  return shieldTex;
+}
 
 function makeLabel(text, color, dim = false) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 128;
   const x = c.getContext('2d');
   x.clearRect(0, 0, 512, 128);
-  x.font = '900 64px "Nunito", system-ui, sans-serif';
-  const w = Math.min(480, x.measureText(text).width + 70);
+  x.font = '900 70px "Nunito", system-ui, sans-serif';
+  const w = Math.min(500, x.measureText(text).width + 64);
   x.beginPath();
-  x.roundRect(256 - w / 2, 14, w, 100, 50);
-  x.fillStyle = dim ? '#555566' : color;
+  x.roundRect(256 - w / 2, 10, w, 108, 30);
+  x.fillStyle = 'rgba(11,8,32,0.92)';
   x.fill();
-  x.lineWidth = 6;
-  x.strokeStyle = 'rgba(255,255,255,0.85)';
+  x.lineWidth = 8;
+  x.strokeStyle = dim ? '#666677' : color;
   x.stroke();
-  x.fillStyle = '#ffffff';
+  x.fillStyle = dim ? '#9999aa' : '#ffffff';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.shadowColor = 'rgba(0,0,0,0.35)';
-  x.shadowBlur = 6;
-  x.fillText(text, 256, 68, 440);
+  x.fillText(text, 256, 66, 460);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -59,15 +77,13 @@ export class Actor {
     this.disposed = false;
     this.listenYaw = null;
 
-    // ism yorlig'i: personaj ostida, polga yotqizilgan va kameraga qiyalangan
-    this.labelMat = new THREE.MeshBasicMaterial({ map: makeLabel(player.name, this.meta.color), transparent: true, depthWrite: false, toneMapped: false });
-    this.label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), this.labelMat);
-    this.label.rotation.x = -0.95;
-    this.label.position.set(0, 0.06, 0.78);
-    this.label.renderOrder = 2;
-    this.root.add(this.label);
+    this.restState = 'idle'; // tinch turgandagi holat: idle yoki mikrofon oldida 'sing'
+    this.shake = 0;          // zarbadan silkinish (0..1, so'nadi)
+    this.shieldSprite = null;
+    this.active = false;     // navbat shu o'yinchidami (podium halqasi pulsatsiya qiladi)
+    this.buildPodium(player.name);
 
-    scene.add(this.root);
+    scene.add(this.root, this.podium);
     this.scene = scene;
 
     const ready = getLoaded(this.meta.id);
@@ -76,6 +92,117 @@ export class Actor {
       this.attachGeo(); // model kelguncha (yoki yuklanmasa) — geometrik personaj
       loadCharacter(this.meta.id).then((e) => { if (!this.disposed) this.attachVrm(e); }).catch(() => {});
     }
+  }
+
+  // ---------------- podium ----------------
+  /** Dumaloq podium: o'yinchi rangidagi neon halqa va old tomonida ism yorlig'i. */
+  buildPodium(name) {
+    const g = new THREE.Group();
+    const r = PODIUM.radius;
+    this.podiumBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(r, r * 1.04, 1, 40),
+      new THREE.MeshStandardMaterial({ color: '#1a1540', roughness: 0.3, metalness: 0.45 }),
+    );
+    this.podiumBody.position.y = 0.5;
+    this.podiumBody.receiveShadow = true;
+    this.podiumTop = new THREE.Mesh(new THREE.CircleGeometry(r * 0.98, 40), new THREE.MeshStandardMaterial({ color: '#241d55', roughness: 0.4, metalness: 0.3 }));
+    this.podiumTop.rotation.x = -Math.PI / 2;
+    this.podiumTop.receiveShadow = true;
+    this.ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.meta.color).multiplyScalar(1.5 * GLOW), toneMapped: false });
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(r * 1.01, 0.022, 8, 64), this.ringMat);
+    this.ring.rotation.x = Math.PI / 2;
+    this.ringLow = new THREE.Mesh(new THREE.TorusGeometry(r * 1.045, 0.012, 6, 64), this.ringMat);
+    this.ringLow.rotation.x = Math.PI / 2;
+    this.ringLow.position.y = 0.025;
+    // ism yorlig'i: podiumning old yuzida — personaj oyog'i oldida, har doim to'liq ko'rinadi
+    this.labelMat = new THREE.MeshBasicMaterial({ map: makeLabel(name, this.meta.color), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(0.95, 0.95, 0.95) });
+    this.label = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.21), this.labelMat);
+    this.label.renderOrder = 3;
+    g.add(this.podiumBody, this.podiumTop, this.ring, this.ringLow, this.label);
+    this.podium = g;
+    this.setPodiumHeight(PODIUM.height);
+  }
+
+  setPodiumHeight(h) {
+    this.podiumH = h;
+    this.podiumBody.scale.y = h;
+    this.podiumBody.position.y = h / 2;
+    this.podiumTop.position.y = h + 0.002;
+    this.ring.position.y = h;
+    // yorliq — old yuzda, yuqori qirra ostida (baland shohsupada ham ko'rinadi)
+    this.label.position.set(0, Math.max(0.105, h - 0.11), PODIUM.radius + 0.035);
+    this.label.rotation.x = -0.12;
+  }
+
+  /** Uy (podium) joyi: podium ham shu yerga ko'chadi. */
+  setHome(v) {
+    this.home.copy(v);
+    // birinchi marta — podium darhol joyiga qo'yiladi; keyin faqat personaj bilan birga suriladi
+    if (!this.podiumPlaced) { this.podium.position.set(v.x, 0, v.z); this.podiumPlaced = true; }
+  }
+
+  /** Podium uy joyidan siljib qolganmi? */
+  get podiumOffHome() {
+    const p = this.podium.position;
+    return Math.hypot(p.x - this.home.x, p.z - this.home.z) > 0.01 || Math.abs(this.podiumH - PODIUM.height) > 0.01;
+  }
+
+  /** Kutish holatida bo'lsa va podium joyidan siljigan bo'lsa — birga yangi joyga suriladi. */
+  settleHome(duration = 0.7) {
+    if (this.anim !== 'idle' || this.podiumBusy || this.holdPodium || !this.podiumOffHome) return false;
+    const r = this.root.position, pp = this.podium.position;
+    if (Math.hypot(r.x - pp.x, r.z - pp.z) < 0.08) {
+      this.ridePodium(this.home, PODIUM.height, duration); // podiumda turibdi — birga suriladi
+    } else if (Math.hypot(r.x - this.home.x, r.z - this.home.z) < 0.08) {
+      pp.set(this.home.x, 0, this.home.z); // (kam holat) personaj allaqachon yangi joyda
+      this.setPodiumHeight(PODIUM.height);
+    } else return false;
+    return true;
+  }
+
+  /** Navbat shu o'yinchida — halqa pulsatsiya qiladi. */
+  setActive(on) { this.active = !!on; }
+
+  /** Ball kartasi qancha balandlikda tursin (personaj bo'yi + zaxira). */
+  get cardHeight() { return (this.avatar ? this.avatar.height : 1.85) + 0.52; }
+
+  /** Og'iz balandligi (mikrofonni moslash uchun). */
+  get mouthHeight() { return (this.avatar ? this.avatar.height : 1.7) * 0.89; }
+
+  /**
+   * Podium personaj bilan birga yangi joyga suriladi va balandligi o'zgaradi
+   * (o'yin oxirida shohsupa hosil qiladi).
+   */
+  async ridePodium(pos, height, duration = 1.4) {
+    const id = this.begin();
+    this.podiumBusy = true;
+    // uydan boshqa joy/balandlik (o'yin oxiridagi shohsupa) — avtomatik qaytarilmaydi
+    this.holdPodium = Math.hypot(pos.x - this.home.x, pos.z - this.home.z) > 0.01 || Math.abs(height - PODIUM.height) > 0.01;
+    const from = this.podium.position.clone();
+    const fromH = this.podiumH;
+    const to = new THREE.Vector3(pos.x, 0, pos.z);
+    // personaj podiumda bo'lmasa — avval ustiga qo'yiladi
+    this.root.position.set(from.x, fromH, from.z);
+    this.pose('idle');
+    const r0 = this.root.rotation.y;
+    const ok = await this.tw(id, {
+      duration, ease: Ease.inOutCubic,
+      onUpdate: (t) => {
+        this.podium.position.lerpVectors(from, to, t);
+        this.setPodiumHeight(lerp(fromH, height, t));
+        this.root.position.set(this.podium.position.x, this.podiumH, this.podium.position.z);
+        this.root.rotation.y = lerpAngle(r0, 0, Math.min(1, t * 2));
+      },
+    });
+    this.podiumBusy = false;
+    if (ok) this.toIdle(id);
+    return ok;
+  }
+
+  /** Podiumni yarim aylanadagi joyiga va oddiy balandligiga qaytarish. */
+  returnPodium(duration = 1.0) {
+    if (!this.podiumOffHome) return this.goHome();
+    return this.ridePodium(this.home, PODIUM.height, duration);
   }
 
   // ---------------- ko'rinish ----------------
@@ -94,6 +221,8 @@ export class Actor {
       this.geo = null;
     }
     this.avatar = new VrmAvatar(entry, this);
+    this.avatar.height = entry.height || 1.7;
+    this.placeShield();
     this.avatar.lookAt(this.lookTarget);
     this.pivot.add(entry.object);
     this.avatar.play(this.anim === 'walk' ? 'walk' : 'idle');
@@ -127,8 +256,49 @@ export class Actor {
   /** Yuz ifodasi (faqat VRM): happy | relaxed | sad | neutral. */
   setEmotion(name, seconds = 2) { if (this.avatar) this.avatar.setEmotion(name, seconds); }
 
+  /** 🛡 qalqon belgisi — bosh tepasida, biroz yon tomonda (ball kartasini to'smaydi). */
+  setShield(on) {
+    if (!on) {
+      if (this.shieldSprite) { this.root.remove(this.shieldSprite); this.shieldSprite.material.dispose(); this.shieldSprite = null; }
+      return;
+    }
+    if (this.shieldSprite) return;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: getShieldTexture(), depthWrite: false, transparent: true }));
+    sp.scale.setScalar(0.24);
+    sp.renderOrder = 30;
+    this.shieldSprite = sp;
+    this.root.add(sp);
+    this.placeShield();
+  }
+
+  placeShield() {
+    if (!this.shieldSprite) return;
+    const h = this.avatar ? this.avatar.height : 1.7;
+    this.shieldSprite.position.set(0.32, h + 0.08, 0);
+  }
+
+  /** Narsa tegdi: tana siltanadi va ozgina silkinadi. */
+  hit() {
+    this.shake = 1;
+    if (this.avatar && this.avatar.state === 'shame') this.avatar.play('shame', { hitAt: this.avatar.animator.t });
+  }
+
   // ---------------- har kadrda ----------------
   update(dt, t) {
+    this.settleHome(0.8); // joy o'zgargan bo'lsa (o'yinchi qo'shildi/chiqdi) — podium bilan birga suriladi
+    // podium halqasi: navbatdagi o'yinchida pulsatsiya
+    const pulse = this.active ? 0.5 + 0.5 * Math.sin(t * 7) : 0;
+    this.ringMat.color.set(this.meta.color).multiplyScalar(((this.connected ? 1.35 : 0.35) + pulse * 1.6) * GLOW);
+    this.ring.scale.setScalar(1 + pulse * 0.05);
+    // zarbadan silkinish (pivot — oyoq ostidan)
+    if (this.shake > 0.001) {
+      this.shake *= Math.max(0, 1 - dt * 5);
+      this.pivot.position.x = Math.sin(t * 55) * 0.03 * this.shake;
+      this.pivot.position.z = -0.03 * this.shake;
+    } else if (this.pivot.position.x || this.pivot.position.z) {
+      this.pivot.position.x = 0; this.pivot.position.z = 0;
+    }
+    if (this.shieldSprite) this.shieldSprite.position.y += Math.sin(t * 2.4) * 0.0006;
     if (this.avatar) {
       this.avatar.update(dt);
       this.pivot.rotation.z += ((this.connected ? 0 : 0.2) - this.pivot.rotation.z) * Math.min(1, dt * 5);
@@ -163,6 +333,7 @@ export class Actor {
     this.stop();
     this.anim = anim;
     this.listenYaw = null;
+    if (anim === 'walk') this.restState = 'idle';
     return (this.actionId = (this.actionId || 0) + 1);
   }
 
@@ -178,13 +349,20 @@ export class Actor {
   toIdle(id) {
     if (id !== undefined && !this.live(id)) return;
     this.anim = 'idle';
-    this.pose('idle');
+    this.pose(this.restState);
   }
 
   // ---------------- animatsiyalar ----------------
   /** Sahnaga sakrab chiqish (sahnaning oldidan, pastdan). */
   async enter(target) {
     const id = this.begin();
+    this.home.copy(target);
+    this.podium.position.set(target.x, 0, target.z);
+    this.podiumPlaced = true;
+    // podium poldan "o'sib" chiqadi
+    const pod = this.podium;
+    pod.scale.set(0.01, 0.01, 0.01);
+    tween({ duration: 0.6, ease: Ease.outBack, onUpdate: (t) => pod.scale.setScalar(Math.max(0.01, t)) });
     const start = new THREE.Vector3(target.x * 0.6, -2.2, 6.5);
     this.root.position.copy(start);
     this.root.rotation.y = Math.PI;
@@ -205,6 +383,7 @@ export class Actor {
     this.pose('jump', { air: 0.01, ground: 0.4 }, { restart: true }); // qo'nish: cho'kib turadi
     await this.squash(id);
     this.toIdle(id);
+    if (this.live(id)) this.settleHome(); // kirish paytida joy o'zgargan bo'lsa
   }
 
   /** Qo'nish paytida yassilanib-cho'zilish (geometrik personaj; VRM tizzasini bukadi). */
@@ -223,9 +402,29 @@ export class Actor {
   }
 
   /** Nuqtaga yurib borish; oxirida faceAfter tomonga (0 — kameraga) qaraydi. */
-  async walkTo(target, speed = 2.6, faceAfter = 0) {
+  /** rest: yetib borgach qaysi holatda tursin ('sing' — mikrofon oldida). */
+  async walkTo(target, speed = 2.6, faceAfter = 0, { rest = 'idle' } = {}) {
     const id = this.begin('walk');
-    return this._walk(id, target, speed, faceAfter);
+    const ok = await this._walk(id, target, speed, faceAfter);
+    if (ok && this.live(id)) { this.restState = rest; this.toIdle(id); }
+    return ok;
+  }
+
+  /**
+   * Mikrofon oldidan bir qadam orqaga (reaksiya animatsiyalari stoykaga tegmasin).
+   * Faqat mikrofon oldida turganda ishlaydi.
+   */
+  async stepBack(id, dist = 0.6) {
+    if (this.restState !== 'sing') return true;
+    this.restState = 'idle';
+    const from = this.root.position.clone();
+    this.pose('walk', { cadence: -10 });
+    const ok = await this.tw(id, {
+      duration: 0.45, ease: Ease.outQuad,
+      onUpdate: (t) => { this.root.position.z = from.z - dist * t; },
+    });
+    if (ok) this.pose('idle');
+    return ok;
   }
 
   async _walk(id, target, speed = 2.6, faceAfter = 0) {
@@ -287,6 +486,7 @@ export class Actor {
   /** Yuqori ball: bir necha marta sakrash, ikki qo'l tepada. */
   async celebrate(jumps = 3) {
     const id = this.begin();
+    if (!(await this.stepBack(id))) return;
     const y0 = this.root.position.y;
     const air = 0.55, ground = 0.35;
     this.pose('jump', { air, ground }, { restart: true });
@@ -314,6 +514,7 @@ export class Actor {
   /** O'rtacha ball: bosh irg'ash va qo'l silkitish. */
   async nod(times = 3) {
     const id = this.begin();
+    if (!(await this.stepBack(id))) return;
     if (this.avatar) {
       this.pose('nod', {}, { restart: true });
       if (await this.tw(id, { duration: NOD_SECONDS, onUpdate: () => {} })) this.toIdle(id);
@@ -334,6 +535,7 @@ export class Actor {
   /** Past ball: orqaga o'tirib qoladi (VRM) yoki yiqiladi (geometrik), 1.5 s dan keyin turadi. */
   async fall() {
     const id = this.begin();
+    if (!(await this.stepBack(id))) return;
     if (this.avatar) {
       this.pose('fall', {}, { restart: true });
       if (await this.tw(id, { duration: FALL_SECONDS, onUpdate: () => {} })) this.toIdle(id);
@@ -354,6 +556,33 @@ export class Actor {
     if (ok) { p.rotation.x = 0; this.armsUp = 0; this.toIdle(id); }
   }
 
+  /**
+   * IZZA: uyalgandek yuzini yopadi yoki boshini ushlaydi va ozgina orqaga chekinadi.
+   * seconds davom etadi, keyin kutish holatiga qaytadi.
+   */
+  async shame(seconds = 3.5, variant = Math.random() < 0.5 ? 'face' : 'head') {
+    const id = this.begin();
+    if (!(await this.stepBack(id, 0.45))) return;
+    if (this.avatar) {
+      this.pose('shame', { variant }, { restart: true });
+      if (await this.tw(id, { duration: seconds, onUpdate: () => {} })) this.toIdle(id);
+      return;
+    }
+    // geometrik personaj: qo'llar tepada, egilgan holda titraydi
+    const p = this.pivot;
+    const ok = await this.tw(id, {
+      duration: seconds, ease: Ease.linear,
+      onUpdate: (t) => {
+        const k = Math.min(1, t * seconds / 0.3) * Math.min(1, (1 - t) * seconds / 0.3);
+        p.rotation.x = 0.25 * k;
+        this.armsUp = 0.75 * k;
+        p.rotation.z = Math.sin(t * seconds * 14) * 0.04 * k;
+      },
+    });
+    p.rotation.x = 0; p.rotation.z = 0; this.armsUp = 0;
+    if (ok) this.toIdle(id);
+  }
+
   /** G'olib: shohsupada qo'l silkitib raqs (geometrik personaj — sakraydi). */
   async dance(seconds = 6) {
     if (!this.avatar) return this.celebrate(2);
@@ -362,35 +591,13 @@ export class Actor {
     if (await this.tw(id, { duration: seconds, onUpdate: () => {} })) this.toIdle(id);
   }
 
-  /** Shohsupaga chiqish: oldiga yurib, sakrab ustiga chiqadi. */
-  async climbPodium(spot) {
-    const id = this.begin('walk');
-    const before = spot.clone();
-    before.y = 0;
-    before.z += 1.5;
-    if (!(await this._walk(id, before))) return;
-    this.anim = 'custom';
-    this.pose('cheer');
-    const from = this.root.position.clone();
-    const ok = await this.tw(id, {
-      duration: 0.7, ease: Ease.linear,
-      onUpdate: (t) => {
-        this.root.position.x = lerp(from.x, spot.x, t);
-        this.root.position.z = lerp(from.z, spot.z, t);
-        this.root.position.y = lerp(from.y, spot.y, t) + Math.sin(Math.PI * t) * 1.2;
-      },
-    });
-    if (!ok) return;
-    this.pose('jump', { air: 0.01, ground: 0.4 }, { restart: true });
-    await this.squash(id);
-    this.toIdle(id);
-  }
-
   /** Sahnadan sakrab chiqib ketish va o'chirilish. */
   async leave() {
     const id = this.begin();
     const from = this.root.position.clone();
     this.pose('cheer');
+    const pod = this.podium;
+    tween({ duration: 0.5, ease: Ease.inQuad, onUpdate: (t) => pod.scale.setScalar(Math.max(0.01, 1 - t)) });
     await this.tw(id, {
       duration: 0.8, ease: Ease.linear,
       onUpdate: (t) => {
@@ -409,6 +616,7 @@ export class Actor {
     if (this.avatar) { this.avatar.detach(); this.avatar = null; }
     if (this.geo) { this.geo.dispose(); this.geo = null; }
     this.scene.remove(this.root);
+    this.scene.remove(this.podium);
     this.labelMat.map.dispose();
     this.labelMat.dispose();
     this.label.geometry.dispose();

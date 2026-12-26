@@ -119,4 +119,24 @@ function playTurn(room, p) {
   })().catch((err) => console.error(`[bot ${p.name}]`, err));
 }
 
-module.exports = { createBot, playTurn, imitate };
+/**
+ * Test uchun: boshqa o'yinchi navbati boshlanganda har bir bot (kartasi bo'lsa) 30% ehtimol bilan
+ * pakostlik kartasini ishlatadi — o'yinchi yozib bo'lguncha tasodifiy paytda.
+ * Qoidalar Room.usePrank'da tekshiriladi (botlar ham aldab o'tolmaydi).
+ */
+function maybePrank(room, targetId) {
+  for (const b of room.players) {
+    if (!b.bot || b.id === targetId || !b.prankCard) continue;
+    if (Math.random() >= (config.game.botPrankChance ?? 0.3)) continue;
+    const delay = rand(1.0, 4.5);
+    setTimeout(() => {
+      if (room.currentId !== targetId || room.phase !== 'turn') return;
+      if (!room.canPrankNow()) return;
+      const t = room.getPlayer(targetId);
+      if (!t || t.prankedOnce) return;
+      room.usePrank(b.id);
+    }, delay * 1000);
+  }
+}
+
+module.exports = { createBot, playTurn, imitate, maybePrank };

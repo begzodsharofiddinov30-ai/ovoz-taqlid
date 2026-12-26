@@ -93,6 +93,22 @@ const STATES = {
     return p;
   },
 
+  /**
+   * Mikrofon oldida: mikrofon tomondagi (chap) qo'l uni ushlagandek ko'tarilgan,
+   * lekin stoykaga tegmaydi; bosh ozgina mikrofonga burilgan.
+   */
+  sing(t, prm) {
+    const p = breathe(rest(pose()), t, 0.6);
+    p.bones.leftUpperArm = [0, 0, 0];
+    p.bones.leftLowerArm = [0, 0, 0];
+    p.bones.leftHand = [0, 0, 0];
+    const sway = Math.sin(t * 2.2) * 0.04;
+    arm(p, 'left', { up: (prm.up ?? -0.95) + sway, x: prm.fwd ?? -0.75, elbow: prm.elbow ?? 1.45, hand: 0.15 });
+    add(p, 'head', 0.03, 0.1, 0.03 * Math.sin(t * 1.7));
+    add(p, 'spine', 0.02, 0.04, 0);
+    return p;
+  },
+
   /** Yurish: oyoq va qo'llar navbat bilan, tana yengil tebranadi. */
   walk(t, prm) {
     const p = pose();
@@ -204,6 +220,41 @@ const STATES = {
     add(p, 'head', 0.22 * s, Math.sin(t * 5) * 0.12 * dizzy, Math.sin(t * 6.3) * 0.16 * dizzy);
     p.hips[1] -= (ctx.hipsY - ctx.sitHeight) * s;
     p.hips[2] -= 0.12 * s;
+    return p;
+  },
+
+  /**
+   * Izza (past ball / pakostlik): uyalgandek — ikki qo'l bilan yuzini yopadi (prm.variant='face')
+   * yoki boshini ushlaydi ('head'); bosh egilgan, yelkalar "yig'idan" silkinadi.
+   * prm.hitAt — so'nggi zarba vaqti (holat vaqtida): tegishda tana orqaga siltanadi.
+   */
+  shame(t, prm) {
+    const p = breathe(rest(pose()), t, 0.4);
+    const k = smooth(clamp(t / 0.35, 0, 1));
+    for (const b of ['leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand']) {
+      p.bones[b] = p.bones[b].map((v) => v * (1 - k));
+    }
+    const sob = Math.sin(t * 13) * 0.035 * k;
+    const face = prm.variant !== 'head';
+    for (const side of ['left', 'right']) {
+      if (face) arm(p, side, { up: -0.95 * k + sob, x: -1.05 * k, elbow: 2.25 * k, hand: 0.35 * k });
+      else arm(p, side, { up: 0.55 * k + sob, x: -0.55 * k, elbow: 2.45 * k, hand: 0.2 * k });
+    }
+    add(p, 'leftShoulder', 0, 0, 0.06 * k + sob);
+    add(p, 'rightShoulder', 0, 0, -0.06 * k - sob);
+    const since = prm.hitAt !== undefined ? t - prm.hitAt : 99;
+    const hit = since >= 0 && since < 0.3 ? Math.sin((since / 0.3) * Math.PI) : 0;
+    add(p, 'spine', (0.14 - 0.12 * hit) * k, 0, 0);
+    add(p, 'chest', (0.08 - 0.1 * hit) * k, 0, 0);
+    add(p, 'neck', 0.12 * k, 0, 0);
+    add(p, 'head', (face ? 0.32 : 0.38) * k - 0.25 * hit, Math.sin(t * 2.1) * 0.12 * k, Math.sin(t * 1.7) * 0.06);
+    // tizzalar ozgina bukilgan (qisilib turadi)
+    for (const side of ['left', 'right']) {
+      add(p, `${side}UpperLeg`, -0.12 * k, 0, 0);
+      add(p, `${side}LowerLeg`, 0.22 * k, 0, 0);
+      add(p, `${side}Foot`, -0.1 * k, 0, 0);
+    }
+    p.hips[1] -= 0.03 * k;
     return p;
   },
 
