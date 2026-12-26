@@ -3,7 +3,7 @@
 // =============================================================
 import { CHARACTERS, getCharacterMeta } from '../common/characterMeta.js';
 import { Recorder } from './recorder.js';
-import { ContourGraph, PitchTracker } from './contour.js';
+import { WaveGraph, LevelTracker } from './contour.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,9 +49,13 @@ let takenChars = [];
 let closed = false;
 let clockSkew = 0;      // telefon soati - server soati (ms)
 
-// ---------------- ohang chizig'i (faqat telefonda) ----------------
-const graph = new ContourGraph($('contourBox'));
-const tracker = new PitchTracker();
+// ---------------- ovoz to'lqini ustma-ust (faqat telefonda) ----------------
+const TEMPO_TEXT = { behind: '⏪ Orqada qolyapsan', ok: '✅ Tempda', ahead: '⏩ Shoshilyapsan' };
+let tempoState = null;
+const graph = new WaveGraph($('contourBox'), {
+  onTempo: (st) => { tempoState = st; if (local === 'recording') updateGraph(); },
+});
+const tracker = new LevelTracker();
 let contourUrl = null;      // joriy raund ovozining konturi
 let contourOk = false;
 let graphRound = null;
@@ -70,7 +74,7 @@ async function loadContour(url) {
     graph.setReference(c);
     contourOk = true;
   } catch (err) {
-    console.warn("Ohang konturi yuklanmadi:", err);
+    console.warn("Asl ovoz to'lqini yuklanmadi:", err);
   }
   updateGraph();
 }
@@ -94,7 +98,7 @@ function updateGraph() {
   if (state.recordSeconds) graph.setSpan(state.recordSeconds);
   graph.setMeta(state.round ? `${state.round}/${state.totalRounds}-raund` : '', state.sound ? state.sound.title : '');
   const r = graph.result;
-  // monitor bosqichi: tinglash → 3-2-1 → yozish (EKG) → tugadi (yonib o'tish)
+  // monitor bosqichi: tinglash → 3-2-1 → yozish (ustma-ust) → tugadi
   let phase = 'idle';
   if (mode === 'listen') phase = 'listen';
   else if (local === 'countdown') { phase = 'countdown'; graph.setCountdown(countNum); }
@@ -102,14 +106,12 @@ function updateGraph() {
   else if (r) phase = 'done';
   graph.setPhase(phase);
   const info = $('contourInfo');
-  info.className = 'contour-info' + (phase === 'done' ? ' neon' : '');
-  if (phase === 'done') {
-    info.innerHTML = `${r.kind === 'pitch' ? 'Ohang mosligi' : 'Ovoz kuchi mosligi'}: <b>${r.percent}%</b>`;
-  } else if (phase === 'listen') {
-    info.textContent = graph.ref && graph.ref.voicedCount ? "Moviy yo'lak — asl ovoz ohangi" : "Moviy to'lqin — asl ovoz kuchi (aniq ohang yo'q)";
-  } else if (phase === 'record' || phase === 'countdown') {
-    info.textContent = "Pushti chiziqni moviy yo'lakdan olib boring!";
-  } else info.textContent = '';
+  info.className = 'contour-info' + (phase === 'done' ? ' neon' : phase === 'record' && tempoState ? ` tempo ${tempoState}` : '');
+  if (phase === 'done') info.innerHTML = `Temp mosligi: <b>${r.percent}%</b>`;
+  else if (phase === 'listen') info.textContent = "Moviy to'lqin — asl ovoz kuchi. Tinglang!";
+  else if (phase === 'record') info.textContent = tempoState ? TEMPO_TEXT[tempoState] : "🎤 Moviy to'lqinni ovozingiz bilan to'ldiring";
+  else if (phase === 'countdown') info.textContent = "Kursor bilan birga gapiring!";
+  else info.textContent = '';
   startGraphLoop();
 }
 
@@ -129,7 +131,7 @@ function startGraphLoop() {
   if (graphRaf || document.visibilityState !== 'visible' || $('contourWrap').hidden) return;
   const loop = () => {
     graph.setCursor(cursorTime());
-    graph.frame(performance.now());
+    graph.frame();
     graphRaf = requestAnimationFrame(loop);
   };
   graphRaf = requestAnimationFrame(loop);
@@ -645,12 +647,13 @@ function startRecording() {
   render();
   vibrate(120);
   let lastSent = 0;
-  // ohang chizig'i: o'yinchi ovozi telefonning o'zida ~50 marta/s tahlil qilinadi
+  // ovoz to'lqini: o'yinchi ovoz kuchi telefonning o'zida har 20 ms o'lchanadi
+  // (analizator oynasi ~43 ms — uning o'rtasi taxminan 25 ms oldin)
   graph.resetUser();
   if (contourOk && recorder.source) {
-    tracker.start(recorder.ctx, recorder.source, (_t, hz, rms) => {
-      if (local === 'recording') graph.addUser((performance.now() - recStart) / 1000, hz, rms);
-    }).catch((err) => console.warn('Ohang tahlili ishlamadi', err));
+    tracker.start(recorder.ctx, recorder.source, (rms) => {
+      if (local === 'recording') graph.addUser((performance.now() - recStart) / 1000 - 0.025, rms);
+    });
   }
   updateGraph();
   recorder.start((v) => {
@@ -703,7 +706,7 @@ socket.on('state', (s) => {
   if (!joined) return;
   state = s;
   clockSkew = Date.now() - s.serverTime;
-  // yangi raund: asl ovoz konturi yuklanadi, o'yinchi chizig'i tozalanadi
+  // yangi raund: asl ovoz to'lqini yuklanadi, o'yinchi qatlami tozalanadi
   const url = s.sound && s.sound.contourUrl;
   if (s.round !== graphRound) { graphRound = s.round; graph.resetUser(); }
   if (url !== contourUrl) loadContour(url || null);

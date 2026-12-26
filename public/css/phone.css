@@ -117,14 +117,18 @@ form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
 .me-icons { font-size: 15px; letter-spacing: -2px; }
 @keyframes prankPulse { 50% { transform: scale(1.03); } }
 
-/* ---------- ohang chizig'i: neon monitor + EKG (yuqori ~45%) ---------- */
+/* ---------- ovoz to'lqini ustma-ust: neon monitor (yuqori ~40%) ---------- */
 .contour-wrap { width: 100%; display: flex; flex-direction: column; gap: 4px; }
 .contour-wrap[hidden] { display: none; }
-.contour-box { position: relative; width: 100%; height: 45vh; min-height: 210px; max-height: 460px; }
+.contour-box { position: relative; width: 100%; height: 40vh; min-height: 200px; max-height: 420px; }
 .contour-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .contour-info { font-size: 14px; text-align: center; opacity: .85; min-height: 20px; }
 .contour-info.neon { opacity: 1; font-size: 17px; font-weight: 900; color: #ffd6ea;
   text-shadow: 0 0 6px #ff4fa3, 0 0 14px #ff4fa3; }
+.contour-info.tempo { opacity: 1; font-weight: 800; font-size: 15px; }
+.contour-info.tempo.ok { color: #3dffb0; }
+.contour-info.tempo.behind { color: #ffd24a; }
+.contour-info.tempo.ahead { color: #ff7a9c; }
 .contour-info.neon b { color: #3dffb0; font-size: 22px; text-shadow: 0 0 8px #3dffb0, 0 0 18px #3de0ff; }
 
 /* grafik ko'ringanda pastki qism ixchamroq */
@@ -134,7 +138,7 @@ form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
 #v-game.with-graph h2 { font-size: 20px; margin: 2px 0; }
 #v-game.with-graph .sound-title { font-size: 19px; }
 #v-game.with-graph .rec-btn { width: 150px; height: 150px; margin: 6px 0; font-size: 24px; }
-#v-game.with-graph .count { display: none; } /* 3-2-1 monitor ichida katta neon raqam bo'lib chiqadi */
+#v-game.with-graph .count { display: none; } /* 3-2-1 monitor ichida katta raqam bo'lib chiqadi */
 #v-game.with-graph .timer { font-size: 32px; }
 #v-game.with-graph .game-box { gap: 8px; }
 #v-game.with-graph .score-big { font-size: 64px; }

@@ -35,16 +35,6 @@ app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'th
   maxAge: '7d',
   index: false,
 }));
-// pitchy (telefonda ohangni aniqlash) va uning bog'liqligi fft.js (CommonJS → ES modul o'rami)
-app.use('/vendor/pitchy', express.static(path.join(__dirname, 'node_modules', 'pitchy'), { maxAge: '7d', index: false }));
-let fftModule = null;
-app.get('/vendor/fft.js', (req, res) => {
-  if (!fftModule) {
-    const src = fs.readFileSync(require.resolve('fft.js'), 'utf8');
-    fftModule = `const module = { exports: {} }; const exports = module.exports;\n${src}\nexport default module.exports;\n`;
-  }
-  res.type('application/javascript').set('Cache-Control', 'public, max-age=604800').send(fftModule);
-});
 app.use('/vendor/three-vrm', express.static(path.join(__dirname, 'node_modules', '@pixiv', 'three-vrm', 'lib'), {
   maxAge: '7d',
   index: false,
