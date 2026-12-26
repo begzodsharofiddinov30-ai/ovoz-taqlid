@@ -93,7 +93,10 @@ export class Recorder {
 
   /** Yozishdan oldin: oqim tirikligini tekshirish va AudioContext'ni uyg'otish (tugma bosilganda). */
   async ensure() {
+    // resume() tugma bosilgan zahoti (iOS: foydalanuvchi harakati ichida), mikrofonni olishdan oldin
+    const resuming = this.ctx && this.ctx.state !== 'running' ? this.ctx.resume().catch(() => {}) : null;
     if (!this.ready) await this.requestPermission();
+    if (resuming) await resuming;
     if (this.ctx && this.ctx.state !== 'running') await this.ctx.resume();
   }
 
@@ -138,6 +141,15 @@ export class Recorder {
       };
       try { this.mr.stop(); } catch { resolve({ blob: null }); }
     });
+  }
+
+  /** Mikrofonni bo'shatish (yozuv tugagach): treklar to'xtaydi, brauzerdagi "mikrofon yoqilgan" belgisi o'chadi.
+   *  Keyingi navbatda ensure() uni qayta oladi (ruxsat sahifa davomida eslab qolinadi). */
+  release() {
+    if (this.source) { try { this.source.disconnect(); } catch { /* */ } this.source = null; }
+    if (this.stream) for (const t of this.stream.getTracks()) t.stop();
+    this.stream = null;
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
   }
 
   /** Yozuvni serverga yuboriladigan 16 kHz Int16 PCM'ga aylantirish. */

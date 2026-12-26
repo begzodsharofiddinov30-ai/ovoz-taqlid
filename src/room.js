@@ -138,7 +138,8 @@ class Room {
       round: this.round,
       totalRounds: this.totalRounds,
       mode: this.mode,
-      sound: this.sound ? { id: this.sound.id, title: this.sound.title, duration: this.sound.duration } : null,
+      sound: this.sound ? { id: this.sound.id, title: this.sound.title, duration: this.sound.duration, contourUrl: this.sound.contourUrl || null } : null,
+      listenPlay: this.phase === 'listen' ? this.listenPlayInfo : null, // telefondagi grafik kursori uchun
       players: this.players.map((p) => this.publicPlayer(p)),
       leaderId: this.leaderId,
       currentId: this.currentId,
@@ -322,6 +323,7 @@ class Room {
     this.roundScores = {};
     this.lastResult = null;
     this.reference = { soundId: this.sound.id, ...deferred(), features: null };
+    this.listenPlayInfo = null;
     // navbat tartibi har raundda tasodifiy
     this.turnOrder = shuffle(this.players.map((p) => p.id));
     this.turnIndex = -1;
@@ -370,6 +372,14 @@ class Room {
     this.totalRounds = this.sounds.length;
     if (this.round > this.totalRounds) return this.gameOver();
     this.after(1.5, () => this.startRound(this.round));
+  }
+
+  /** Host asl ovozni chalishni boshladi (index — nechanchi marta). Vaqt server soati bilan belgilanadi. */
+  listenPlay(soundId, index, duration) {
+    if (!this.sound || this.sound.id !== soundId || this.phase !== 'listen') return;
+    const d = Number(duration);
+    this.listenPlayInfo = { at: Date.now(), index: Math.max(0, Math.min(5, Number(index) | 0)), duration: Number.isFinite(d) && d > 0 ? Math.min(d, 15) : null };
+    this.broadcastState();
   }
 
   listenDone() {

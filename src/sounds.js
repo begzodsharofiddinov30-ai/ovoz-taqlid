@@ -11,6 +11,14 @@ const { fileDuration } = require('./audioDuration');
 
 const SOUNDS_DIR = path.join(__dirname, '..', 'public', 'sounds');
 const LIST_FILE = path.join(SOUNDS_DIR, 'sounds.json');
+// telefondagi "ohang chizig'i" uchun oldindan hisoblangan konturlar (scripts/build-contours.js)
+const CONTOURS_DIR = path.join(SOUNDS_DIR, 'contours');
+const CONTOUR_VERSION = 1; // hisoblash usuli o'zgarsa oshiring — barcha konturlar qayta hisoblanadi
+
+/** Kontur imzosi: fayl mazmuni + kesish chegaralari + usul versiyasi. O'zgarsa — kontur eskirgan. */
+function contourSignature(fileVersion, start, end) {
+  return crypto.createHash('md5').update(`${CONTOUR_VERSION}|${fileVersion}|${start || 0}|${end || ''}`).digest('hex').slice(0, 10);
+}
 const SUPPORTED = ['.mp3', '.wav', '.ogg', '.m4a'];
 
 /** Yozish vaqti: ovoz uzunligi + 2 s, 4..10 s oralig'ida (config.game). */
@@ -93,10 +101,14 @@ function readUserSounds() {
     if (s1 != null) duration = s1 - s0;
     else if (full > 0) duration = Math.max(0, full - s0);
     if (duration != null) duration = Math.min(duration, config.scoring.maxReferenceSeconds);
+    const fver = fileInfo(path.join(SOUNDS_DIR, file)).version;
+    const contourSig = contourSignature(fver, s0, s1);
     out.push({
       id,
       title: String(item.title || id),
       file,
+      contourSig,
+      contourUrl: `/sounds/contours/${encodeURIComponent(id)}.json?v=${contourSig}`,
       url: '/sounds/' + encodeURIComponent(file) + `?v=${config.game.soundsVersion}-` + fileInfo(path.join(SOUNDS_DIR, file)).version,
       start: s0,
       end: s1,
@@ -144,4 +156,16 @@ function soundCount() {
   return n > 0 ? n : 5; // test rejimida 5 ta sun'iy ovoz
 }
 
-module.exports = { getSoundPool, soundCount, recordSecondsFor, checkSounds, SUPPORTED };
+/** Kontur fayli yo'q yoki eskirgan ovozlar ro'yxati. */
+function staleContours() {
+  return readUserSounds().filter((s) => {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(CONTOURS_DIR, `${s.id}.json`), 'utf8'));
+      return j.src !== s.contourSig;
+    } catch {
+      return true;
+    }
+  });
+}
+
+module.exports = { getSoundPool, soundCount, recordSecondsFor, checkSounds, staleContours, readUserSounds, SUPPORTED, SOUNDS_DIR, CONTOURS_DIR };

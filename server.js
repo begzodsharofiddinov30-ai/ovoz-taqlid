@@ -35,6 +35,16 @@ app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'th
   maxAge: '7d',
   index: false,
 }));
+// pitchy (telefonda ohangni aniqlash) va uning bog'liqligi fft.js (CommonJS → ES modul o'rami)
+app.use('/vendor/pitchy', express.static(path.join(__dirname, 'node_modules', 'pitchy'), { maxAge: '7d', index: false }));
+let fftModule = null;
+app.get('/vendor/fft.js', (req, res) => {
+  if (!fftModule) {
+    const src = fs.readFileSync(require.resolve('fft.js'), 'utf8');
+    fftModule = `const module = { exports: {} }; const exports = module.exports;\n${src}\nexport default module.exports;\n`;
+  }
+  res.type('application/javascript').set('Cache-Control', 'public, max-age=604800').send(fftModule);
+});
 app.use('/vendor/three-vrm', express.static(path.join(__dirname, 'node_modules', '@pixiv', 'three-vrm', 'lib'), {
   maxAge: '7d',
   index: false,
@@ -235,6 +245,7 @@ io.on('connection', (socket) => {
   }));
   socket.on('host:soundError', safe((data = {}) => hostRoom && hostRoom.soundError(String(data.soundId), String(data.message || ''))));
   socket.on('host:listenDone', safe(() => hostRoom && hostRoom.listenDone()));
+  socket.on('host:listenPlay', safe((data = {}) => hostRoom && hostRoom.listenPlay(String(data.soundId), data.index, data.duration)));
 
   // ======== O'YINCHI ========
   socket.on('room:check', safe((data = {}, ack) => {
@@ -325,6 +336,16 @@ io.on('connection', (socket) => {
   });
 });
 
+/** Telefondagi ohang chizig'i: kontur fayli yo'q/eskirgan bo'lsa — fonda hisoblash skripti ishga tushadi. */
+function checkContours() {
+  let stale = [];
+  try { stale = require('./src/sounds').staleContours(); } catch (err) { console.warn('   Konturlar:       tekshirib bo\'lmadi —', err.message); return; }
+  if (!stale.length) { console.log('   Konturlar:       tayyor'); return; }
+  console.log(`   Konturlar:       ${stale.length} tasi yo'q/eskirgan → fonda hisoblanmoqda (scripts/build-contours.js)`);
+  const child = require('child_process').spawn(process.execPath, [path.join(__dirname, 'scripts', 'build-contours.js')], { stdio: 'inherit' });
+  child.on('error', (err) => console.warn('[contours] skript ishga tushmadi:', err.message));
+}
+
 server.listen(config.port, () => {
   const proto = useHttps ? 'https' : 'http';
   const ip = lanAddress();
@@ -340,5 +361,6 @@ server.listen(config.port, () => {
     }
   }
   require('./src/sounds').checkSounds();
+  checkContours();
   console.log('');
 });

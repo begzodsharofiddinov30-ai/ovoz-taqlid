@@ -9,54 +9,16 @@
 //  `ffmpeg` kerak (faqat shu tekshiruv uchun; o'yinga kerak emas).
 // =============================================================
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const scoring = require('../scoring');
 const config = require('../config');
 const { getSoundPool } = require('../src/sounds');
-const { wavDuration } = require('../src/audioDuration');
+const { decode: decodeAudio } = require('../src/decodeAudio');
 
 const SR = config.scoring.sampleRate;
 const SOUNDS_DIR = path.join(__dirname, '..', 'public', 'sounds');
 
-function has(cmd) {
-  try { execFileSync('which', [cmd], { stdio: 'ignore' }); return true; } catch { return false; }
-}
-
-/** Faylni 16 kHz mono 16-bit WAV ga aylantirib, Int16 PCM qaytaradi. */
-function decode(file, start, end) {
-  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ovoz-')), 'a.wav');
-  try {
-    if (has('ffmpeg')) {
-      const args = ['-v', 'error', '-y', '-i', file];
-      if (start) args.push('-ss', String(start));
-      if (end) args.push('-to', String(end));
-      execFileSync('ffmpeg', [...args, '-ac', '1', '-ar', String(SR), '-c:a', 'pcm_s16le', tmp]);
-    } else if (has('afconvert')) {
-      execFileSync('afconvert', ['-f', 'WAVE', '-d', `LEI16@${SR}`, '-c', '1', file, tmp]);
-    } else {
-      throw new Error('afconvert yoki ffmpeg topilmadi');
-    }
-    const b = fs.readFileSync(tmp);
-    // data bo'lagini topish
-    let i = 12;
-    while (i + 8 <= b.length) {
-      const id = b.toString('ascii', i, i + 4);
-      const size = b.readUInt32LE(i + 4);
-      if (id === 'data') {
-        let pcm = new Int16Array(b.buffer.slice(b.byteOffset + i + 8, b.byteOffset + i + 8 + Math.min(size, b.length - i - 8)));
-        // afconvert start/end qo'llamaydi — o'zimiz kesamiz
-        if (!has('ffmpeg') && (start || end)) pcm = pcm.slice(Math.floor((start || 0) * SR), end ? Math.floor(end * SR) : undefined);
-        return { pcm, wavSeconds: wavDuration(b) };
-      }
-      i += 8 + size + (size & 1);
-    }
-    throw new Error('WAV data topilmadi');
-  } finally {
-    fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
-  }
-}
+const decode = (file, start, end) => decodeAudio(file, start, end, SR);
 
 const semiToHz = (s) => 440 * Math.pow(2, (s - 69) / 12);
 const f1 = (v) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(1));

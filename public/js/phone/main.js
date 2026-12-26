@@ -3,6 +3,7 @@
 // =============================================================
 import { CHARACTERS, getCharacterMeta } from '../common/characterMeta.js';
 import { Recorder } from './recorder.js';
+import { ContourGraph, PitchTracker } from './contour.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,6 +48,86 @@ let selectedChar = null;
 let takenChars = [];
 let closed = false;
 let clockSkew = 0;      // telefon soati - server soati (ms)
+
+// ---------------- ohang chizig'i (faqat telefonda) ----------------
+const graph = new ContourGraph($('contourBox'));
+const tracker = new PitchTracker();
+let contourUrl = null;      // joriy raund ovozining konturi
+let contourOk = false;
+let graphRound = null;
+let graphRaf = null;
+
+async function loadContour(url) {
+  contourUrl = url;
+  contourOk = false;
+  graph.clearReference();
+  if (!url) return;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    const c = await res.json();
+    if (contourUrl !== url) return;
+    graph.setReference(c);
+    contourOk = true;
+  } catch (err) {
+    console.warn("Ohang konturi yuklanmadi:", err);
+  }
+  updateGraph();
+}
+
+/** Grafik qachon ko'rinadi: tinglash bosqichida hammaga; keyin faqat o'z navbatida va natijasida. */
+function graphMode() {
+  if (!contourOk || !state) return null;
+  if (state.phase === 'listen') return 'listen';
+  if (local && state.currentId === me.playerId) return 'mine';
+  if (state.phase === 'turn' && state.currentId === me.playerId) return 'mine';
+  if (state.phase === 'result' && state.lastResult && state.lastResult.playerId === me.playerId) return 'mine';
+  return null;
+}
+
+function updateGraph() {
+  const mode = joined ? graphMode() : null;
+  const show = !!mode;
+  $('contourWrap').hidden = !show;
+  $('v-game').classList.toggle('with-graph', show);
+  if (!show) { stopGraphLoop(); return; }
+  if (state.recordSeconds) graph.setSpan(state.recordSeconds);
+  const r = graph.result;
+  const info = $('contourInfo');
+  if (mode === 'mine' && r && local !== 'recording') {
+    info.innerHTML = `${r.kind === 'pitch' ? 'Ohang mosligi' : 'Ovoz kuchi mosligi'}: <b>${r.percent}%</b>`;
+  } else if (mode === 'listen') {
+    info.textContent = graph.ref && graph.ref.voicedCount ? "Oltin chiziq — asl ovoz ohangi" : "Kulrang ustunlar — asl ovoz kuchi (aniq ohang yo'q)";
+  } else if (mode === 'mine' && (local === 'recording' || local === 'countdown')) {
+    info.textContent = 'Chiziqni oltin chiziq ustiga olib boring!';
+  } else info.textContent = '';
+  startGraphLoop();
+}
+
+function cursorTime() {
+  if (local === 'recording') return (performance.now() - recStart) / 1000;
+  if (state && state.phase === 'listen' && state.listenPlay) {
+    const lp = state.listenPlay;
+    const t = (Date.now() - clockSkew - lp.at) / 1000;
+    const dur = lp.duration || (graph.ref && graph.ref.duration) || 0;
+    return t >= 0 && t <= dur + 0.05 ? t : null;
+  }
+  return null;
+}
+
+// faqat grafik va sahifa ko'rinib turganda chiziladi
+function startGraphLoop() {
+  if (graphRaf || document.visibilityState !== 'visible' || $('contourWrap').hidden) return;
+  const loop = () => {
+    graph.setCursor(cursorTime());
+    graph.drawCursor();
+    graphRaf = requestAnimationFrame(loop);
+  };
+  graphRaf = requestAnimationFrame(loop);
+}
+function stopGraphLoop() { cancelAnimationFrame(graphRaf); graphRaf = null; }
+document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? startGraphLoop() : stopGraphLoop()));
+if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { __graph: graph, __cursorTime: cursorTime, __graphMode: () => graphMode() });
 
 const loadSaved = (c) => { try { return JSON.parse(localStorage.getItem(KEY(c)) || 'null'); } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY(code), JSON.stringify(me)); localStorage.setItem(NAME_KEY, me.name); } catch { /* */ } };
@@ -313,6 +394,7 @@ $('micBtn').addEventListener('click', async () => {
 // ---------------- asosiy chizish ----------------
 function render() {
   if (!joined || !state || closed) return;
+  updateGraph();
   updateHeader();
   renderPrank();
   const meId = me.playerId;
@@ -554,6 +636,14 @@ function startRecording() {
   render();
   vibrate(120);
   let lastSent = 0;
+  // ohang chizig'i: o'yinchi ovozi telefonning o'zida ~50 marta/s tahlil qilinadi
+  graph.resetUser();
+  if (contourOk && recorder.source) {
+    tracker.start(recorder.ctx, recorder.source, (_t, hz, rms) => {
+      if (local === 'recording') graph.addUser((performance.now() - recStart) / 1000, hz, rms);
+    }).catch((err) => console.warn('Ohang tahlili ishlamadi', err));
+  }
+  updateGraph();
   recorder.start((v) => {
     level = v;
     const now = performance.now();
@@ -569,6 +659,8 @@ function startRecording() {
 async function stopRecording() {
   if (local !== 'recording') return;
   clearTimeout(recTimer);
+  tracker.stop();
+  graph.finishUser();
   local = 'uploading';
   render();
   vibrate(30);
@@ -576,6 +668,7 @@ async function stopRecording() {
   try {
     const rec = await recorder.stop();
     const { pcm, sampleRate } = await recorder.toPcm(rec);
+    recorder.release(); // yozish tugadi — mikrofon bo'shatiladi
     const res = await emitAck('turn:audio', { pcm, sampleRate }, 30000);
     if (!res.ok && local === 'uploading') {
       // server qabul qilmadi (navbat o'tib ketgan bo'lishi mumkin) — natijani kutamiz
@@ -601,9 +694,13 @@ socket.on('state', (s) => {
   if (!joined) return;
   state = s;
   clockSkew = Date.now() - s.serverTime;
+  // yangi raund: asl ovoz konturi yuklanadi, o'yinchi chizig'i tozalanadi
+  const url = s.sound && s.sound.contourUrl;
+  if (s.round !== graphRound) { graphRound = s.round; graph.resetUser(); }
+  if (url !== contourUrl) loadContour(url || null);
   // server boshqa bosqichga o'tgan bo'lsa, mahalliy yozish holatini tozalaymiz
   if (local && !(s.phase === 'turn' && s.currentId === me.playerId)) {
-    if (local === 'recording') recorder.stop();
+    if (local === 'recording') { tracker.stop(); recorder.stop().then(() => recorder.release()); }
     clearTimeout(recTimer);
     local = null;
   }

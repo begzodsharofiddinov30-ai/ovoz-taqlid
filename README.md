@@ -216,6 +216,7 @@ Haqiqiy ovoz qo'shish uchun **kodni o'zgartirish shart emas**:
 - Yaxshi baholanishi uchun parchalar **1–8 soniya** bo'lsin: yozish vaqti eng ko'pi 10 s (8 + 2). Uzunroq ovozdan ko'pi bilan 12 soniya ishlatiladi.
 - Baholashda uzunlik farqi asl ovozning **haqiqiy** uzunligi (boshi/oxiridagi jimliksiz) bilan solishtiriladi.
 - Ovozlarni tekshirish: `npm run analyze:sounds` — har bir ovozni baholash moduli bilan tahlil qiladi (uzunlik, yozish vaqti, ohang va balandlik konturlari, o'zaro o'xshashlik jadvali). MP3 dekodlash uchun macOS'da o'rnatilgan `afconvert` yoki `ffmpeg` kerak (faqat shu skript uchun).
+- Telefondagi «ohang chizig'i» uchun konturlar: `npm run build:contours` — har bir ovozning ohangi (Hz) va ovoz kuchi (RMS) har 20 ms da `public/sounds/contours/<id>.json` ga yoziladi. Server ishga tushganda kontur yo'q yoki eskirgan bo'lsa, skript o'zi fonda ishlaydi (`afconvert` yoki `ffmpeg` kerak — shuning uchun yangi ovoz qo'shgach konturlarni lokalda hisoblab, ular bilan birga commit qiling).
 - Fayl topilmasa yoki format noto'g'ri bo'lsa, server konsolda ogohlantiradi va uni o'tkazib yuboradi. `sounds.json` to'g'ri JSON bo'lishi kerak (oxirgi qatordan keyin vergul qo'ymang).
 
 Namuna: `public/sounds/sounds.example.json`.

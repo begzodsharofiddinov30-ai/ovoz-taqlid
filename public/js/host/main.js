@@ -357,6 +357,8 @@ socket.on('round:start', async ({ round, totalRounds, sound, listenTimes }) => {
     stage.screen.patch({ progress: 0 });
     // personajlar mikrofon tomonga qarab tinglaydi
     for (const a of actors.values()) a.listen(stage.micPos);
+    // telefonlardagi ohang grafigida kursor shu paytdan yuradi (ekranda hech narsa o'zgarmaydi)
+    socket.emit('host:listenPlay', { soundId: sound.id, index: i, duration: item.duration });
     await audio.play(item, (p) => { stage.screen.data.progress = p; });
     await wait(i < listenTimes - 1 ? 0.9 : 0.6);
   }

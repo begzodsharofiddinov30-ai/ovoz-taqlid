@@ -8,6 +8,9 @@
   <title>Ovoz taqlid</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎤</text></svg>" />
   <link rel="stylesheet" href="/css/phone.css" />
+  <script type="importmap">
+    { "imports": { "pitchy": "/vendor/pitchy/index.js", "fft.js": "/vendor/fft.js" } }
+  </script>
 </head>
 <body>
   <header class="top">
@@ -86,6 +89,11 @@
 
     <!-- O'yin -->
     <section class="view" id="v-game">
+      <!-- Ohang chizig'i: asl ovoz (oltin) va o'yinchi ovozi (pushti) -->
+      <div id="contourWrap" class="contour-wrap" hidden>
+        <div id="contourBox" class="contour-box"></div>
+        <div id="contourInfo" class="contour-info"></div>
+      </div>
       <div id="gameBox" class="game-box"></div>
       <!-- 😈 Pakostlik kartasi: boshqa o'yinchi navbatida pastda -->
       <div id="prankBar" class="prank-bar" hidden>
